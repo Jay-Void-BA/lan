@@ -15,8 +15,16 @@ name: CNB-first Dispatch (Lan)
 #
 # 防双跑互斥：dispatch-* 与 fallback-* 通过 executed_on 输出严格二选一；
 # fallback-* 只在 dispatch-* 已完成且明确回退时启动，二者绝不同时执行。
+#
+# 竞态收敛：dispatch-* 在调用 cnb-dispatch.sh 前，先以 -o ci.skip 同步目标分支
+# 到 CNB，并用 git ls-remote 二次校验远端 SHA；同步/校验失败则强制门控关闭，
+# 直接回退 GitHub Actions Tier 3，避免本次 dispatch 误用旧提交。跨 workflow 的
+# 历史镜像推送仍可能造成 CNB 分支短暂漂移，但 build/start 始终携带 CNB_TARGET_SHA。
 on:
   push:
+    # 只响应分支推送；Tags 由 sync-to-cnb.yml 镜像，避免把 tag 名误当分支强推到 CNB。
+    branches:
+      - '**'
   pull_request:
   workflow_dispatch:
     inputs:
@@ -60,13 +68,86 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
+
+      - name: Sync target ref to CNB (-o ci.skip)
+        id: cnb_sync
+        env:
+          CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
+          CNB_TRIGGER_ENABLED: ${{ vars.CNB_TRIGGER_ENABLED || 'false' }}
+          CNB_TARGET_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
+          CNB_SYNC_ALLOWED: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          set -euo pipefail
+
+          sync_ok="skipped"
+
+          if [ "${CNB_TRIGGER_ENABLED:-false}" != "true" ]; then
+            echo "CNB_TRIGGER_ENABLED 未开启，跳过 CNB 目标分支同步。"
+          elif [ -z "${CNB_TOKEN:-}" ]; then
+            echo "未配置 CNB_TOKEN，跳过 CNB 目标分支同步。"
+          elif [ "${CNB_SYNC_ALLOWED:-false}" != "true" ]; then
+            echo "fork PR，跳过 CNB 目标分支同步。"
+          else
+            askpass=""
+            cleanup_askpass() {
+              if [ -n "$askpass" ]; then
+                rm -f "$askpass"
+              fi
+            }
+            trap cleanup_askpass EXIT
+
+            if {
+              askpass="$(mktemp "${RUNNER_TEMP:-/tmp}/cnb-sync-askpass.XXXXXX")"
+              chmod 700 "$askpass"
+              {
+                printf '%s\n' '#!/bin/sh'
+                printf '%s\n' 'case "$1" in'
+                printf '%s\n' '  *Username*) printf "%s\n" "cnb" ;;'
+                printf '%s\n' '  *Password*) printf "%s\n" "$CNB_TOKEN" ;;'
+                printf '%s\n' 'esac'
+              } >"$askpass"
+              chmod 700 "$askpass"
+
+              export GIT_ASKPASS="$askpass"
+              export GIT_TERMINAL_PROMPT=0
+
+              pushed_sha="$(git rev-parse HEAD)"
+              push_rc=1
+              timeout 300s git push --force -o ci.skip https://cnb.cool/sladjkhfjklashfas/lan.git "HEAD:refs/heads/${CNB_TARGET_BRANCH}"
+              push_rc=$?
+
+              # 二次确认 CNB 远端分支已指向本次目标提交，避免并发镜像或传播延迟导致误用旧提交。
+              remote_sha=""
+              for _ in 1 2 3; do
+                remote_sha="$(timeout 30s git ls-remote https://cnb.cool/sladjkhfjklashfas/lan.git "refs/heads/${CNB_TARGET_BRANCH}" | awk 'NR == 1 { print $1 }')"
+                if [ "$remote_sha" = "$pushed_sha" ]; then
+                  break
+                fi
+                sleep 2
+              done
+              [ "$push_rc" -eq 0 ] && [ "$remote_sha" = "$pushed_sha" ]
+            }; then
+              sync_ok="true"
+              echo "目标分支 ${CNB_TARGET_BRANCH} 已同步到 CNB。"
+            else
+              sync_ok="false"
+              echo "::warning title=CNB sync failed::同步目标分支 ${CNB_TARGET_BRANCH} 到 CNB 失败，将回退 GitHub Actions Tier 3。"
+            fi
+
+            rm -f "$askpass"
+            askpass=""
+          fi
+
+          echo "sync_ok=${sync_ok}" >> "$GITHUB_OUTPUT"
 
       - name: Dispatch with tiered fallback
         id: dispatch
         env:
           CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
-          CNB_TRIGGER_ENABLED: ${{ vars.CNB_TRIGGER_ENABLED || 'false' }}
+          CNB_TRIGGER_ENABLED: ${{ steps.cnb_sync.outputs.sync_ok == 'false' && 'false' || vars.CNB_TRIGGER_ENABLED || 'false' }}
           CNB_DEVPOOL_EVENT: api_trigger_build_devpool
           CNB_CIPOOL_EVENT: api_trigger_build_cipool
           CNB_TARGET_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
@@ -209,13 +290,86 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
+
+      - name: Sync target ref to CNB (-o ci.skip)
+        id: cnb_sync
+        env:
+          CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
+          CNB_TRIGGER_ENABLED: ${{ vars.CNB_TRIGGER_ENABLED || 'false' }}
+          CNB_TARGET_BRANCH: ${{ github.ref_name }}
+          CNB_SYNC_ALLOWED: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          set -euo pipefail
+
+          sync_ok="skipped"
+
+          if [ "${CNB_TRIGGER_ENABLED:-false}" != "true" ]; then
+            echo "CNB_TRIGGER_ENABLED 未开启，跳过 CNB 目标分支同步。"
+          elif [ -z "${CNB_TOKEN:-}" ]; then
+            echo "未配置 CNB_TOKEN，跳过 CNB 目标分支同步。"
+          elif [ "${CNB_SYNC_ALLOWED:-false}" != "true" ]; then
+            echo "fork PR，跳过 CNB 目标分支同步。"
+          else
+            askpass=""
+            cleanup_askpass() {
+              if [ -n "$askpass" ]; then
+                rm -f "$askpass"
+              fi
+            }
+            trap cleanup_askpass EXIT
+
+            if {
+              askpass="$(mktemp "${RUNNER_TEMP:-/tmp}/cnb-sync-askpass.XXXXXX")"
+              chmod 700 "$askpass"
+              {
+                printf '%s\n' '#!/bin/sh'
+                printf '%s\n' 'case "$1" in'
+                printf '%s\n' '  *Username*) printf "%s\n" "cnb" ;;'
+                printf '%s\n' '  *Password*) printf "%s\n" "$CNB_TOKEN" ;;'
+                printf '%s\n' 'esac'
+              } >"$askpass"
+              chmod 700 "$askpass"
+
+              export GIT_ASKPASS="$askpass"
+              export GIT_TERMINAL_PROMPT=0
+
+              pushed_sha="$(git rev-parse HEAD)"
+              push_rc=1
+              timeout 300s git push --force -o ci.skip https://cnb.cool/sladjkhfjklashfas/lan.git "HEAD:refs/heads/${CNB_TARGET_BRANCH}"
+              push_rc=$?
+
+              # 二次确认 CNB 远端分支已指向本次目标提交，避免并发镜像或传播延迟导致误用旧提交。
+              remote_sha=""
+              for _ in 1 2 3; do
+                remote_sha="$(timeout 30s git ls-remote https://cnb.cool/sladjkhfjklashfas/lan.git "refs/heads/${CNB_TARGET_BRANCH}" | awk 'NR == 1 { print $1 }')"
+                if [ "$remote_sha" = "$pushed_sha" ]; then
+                  break
+                fi
+                sleep 2
+              done
+              [ "$push_rc" -eq 0 ] && [ "$remote_sha" = "$pushed_sha" ]
+            }; then
+              sync_ok="true"
+              echo "目标分支 ${CNB_TARGET_BRANCH} 已同步到 CNB。"
+            else
+              sync_ok="false"
+              echo "::warning title=CNB sync failed::同步目标分支 ${CNB_TARGET_BRANCH} 到 CNB 失败，将回退 GitHub Actions Tier 3。"
+            fi
+
+            rm -f "$askpass"
+            askpass=""
+          fi
+
+          echo "sync_ok=${sync_ok}" >> "$GITHUB_OUTPUT"
 
       - name: Dispatch with tiered fallback
         id: dispatch
         env:
           CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
-          CNB_TRIGGER_ENABLED: ${{ vars.CNB_TRIGGER_ENABLED || 'false' }}
+          CNB_TRIGGER_ENABLED: ${{ steps.cnb_sync.outputs.sync_ok == 'false' && 'false' || vars.CNB_TRIGGER_ENABLED || 'false' }}
           CNB_DEVPOOL_EVENT: api_trigger_build_devpool_android_x86
           CNB_CIPOOL_EVENT: api_trigger_build_cipool_android_x86
           CNB_TARGET_BRANCH: ${{ github.ref_name }}
