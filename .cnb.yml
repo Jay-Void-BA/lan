@@ -1,0 +1,913 @@
+# CNB 云原生构建配置（岚 / Lan：Zig 0.14.1 + Rust stable + Makepad 2.0）
+#
+# 门控：本文件顶层只有 "**"，其下只定义 api_trigger_* 与 web_trigger_* 手动事件；
+# 不配置任何自动触发事件键，只暴露 API / 页面手动触发入口。
+#
+# iOS IPA 构建依赖 macOS Xcode、Apple SDK 与 /usr/libexec/PlistBuddy，
+# 保留在 GitHub Actions 的 macos-latest runner 上执行，不强塞给 Linux CNB 容器。
+#
+# 配额形态：
+#   * api_trigger_build_devpool* —— 16 核 + services: [vscode]，消耗 1600h 开发池；
+#   * api_trigger_build_cipool*  —— 16 核、无 vscode，消耗 160h 构建池；
+#   * web_trigger_build*         —— 页面手动触发，无 vscode，与构建池同形态。
+#
+# 任务隔离：CNB 不同 stage 之间仅共享 /workspace。每个 Pipeline 只设 2 个业务 stage：
+#   1) stage-build-and-verify   自包含完成依赖安装、构建、测试与静态库符号审计；
+#   2) stage-workspace-hygiene  最后把 /workspace 恢复为 git status --porcelain 为空的干净状态，
+#                               防止 git-backup 因构建残留持续膨胀。
+#
+# 缓存与产物：CARGO_HOME / RUSTUP_HOME / CARGO_TARGET_DIR / ZIG_GLOBAL_CACHE_DIR /
+# ZIG_LOCAL_CACHE_DIR / ANDROID_SDK_ROOT / ANDROID_HOME / TMPDIR 全部指向 /tmp/build，
+# 工作区内不落任何构建缓存；基础镜像统一使用官方 ubuntu:24.04。
+"**":
+
+  # 1600h 开发池：ARM64 16 核，Zig 单测 + 三端 SDK-free 交叉编译 + Rust 测试/lint（带 vscode）
+  api_trigger_build_devpool:
+    - name: lan-arm64-devpool
+      runner:
+        cpus: 16
+        tags: cnb:arch:arm64:v8
+      services:
+        - vscode
+      docker:
+        image: ubuntu:24.04
+      env:
+        CARGO_HOME: /tmp/build/cargo
+        RUSTUP_HOME: /tmp/build/rustup
+        CARGO_TARGET_DIR: /tmp/build/target
+        ZIG_GLOBAL_CACHE_DIR: /tmp/build/zig-cache
+        ZIG_LOCAL_CACHE_DIR: /tmp/build/zig-local-cache
+        ANDROID_SDK_ROOT: /tmp/build/android-sdk
+        ANDROID_HOME: /tmp/build/android-sdk
+        TMPDIR: /tmp/build/tmp
+        CARGO_TERM_COLOR: never
+        RUST_BACKTRACE: "1"
+      stages:
+        - name: stage-build-and-verify
+          script: |
+            set -eu
+            export DEBIAN_FRONTEND=noninteractive
+            mkdir -p /tmp/build/tmp /tmp/build/cargo /tmp/build/rustup /tmp/build/target /tmp/build/zig-cache /tmp/build/zig-local-cache /tmp/build/android-sdk
+
+            if ! command -v git >/dev/null 2>&1; then
+              apt-get update
+              apt-get install -y --no-install-recommends git
+            fi
+            git config --global --add safe.directory "$PWD" || true
+
+            echo "== 仓库卫生检查：零私钥 =="
+            if git grep -nE -- '-----BEGIN ([A-Z0-9]+ )?PRIVATE[[:space:]]+KEY-----' -- . ':(exclude).cnb.yml' > /tmp/build/private-key-hits.txt 2>/dev/null; then
+              echo "错误：仓库中发现疑似私钥内容：" >&2
+              cat /tmp/build/private-key-hits.txt >&2
+              exit 1
+            fi
+
+            echo "== 仓库卫生检查：零个人路径 =="
+            if git grep -nE -- '(/[U]sers/[^/[:space:]]+|/[h]ome/[^/[:space:]]+|[A-Za-z]:\\[U]sers\\[^\\[:space:]]+)' -- . ':(exclude).cnb.yml' > /tmp/build/personal-path-hits.txt 2>/dev/null; then
+              echo "错误：仓库中发现本地用户路径：" >&2
+              cat /tmp/build/personal-path-hits.txt >&2
+              exit 1
+            fi
+
+            echo "== 仓库卫生检查：文档存在性 =="
+            for doc_dir in docs/superpowers/plans docs/superpowers/specs; do
+              if [ ! -d "$doc_dir" ] || ! find "$doc_dir" -type f -name '*.md' -print -quit | grep -q .; then
+                echo "错误：文档目录缺失或为空：$doc_dir" >&2
+                exit 1
+              fi
+            done
+            echo "仓库卫生检查通过：零私钥、零个人路径、文档目录齐全"
+
+            HAS_ZIG=0
+            if [ -f zig-core/build.zig ]; then
+              HAS_ZIG=1
+            fi
+            HAS_RUST=0
+            if [ -f Cargo.toml ]; then
+              HAS_RUST=1
+            fi
+
+            if [ "$HAS_ZIG" -eq 0 ] && [ "$HAS_RUST" -eq 0 ]; then
+              echo "Phase 0 提示：zig-core/build.zig 与 Cargo.toml 均不存在，源码尚未合入。"
+              echo "仓库卫生检查已完成，优雅跳过编译/测试步骤并返回 0；待 Phase 1 源码合入后自动执行完整构建。"
+              exit 0
+            fi
+
+            apt-get update
+            apt-get install -y --no-install-recommends ca-certificates curl xz-utils build-essential pkg-config file llvm
+            export PATH="/tmp/build/cargo/bin:$PATH"
+
+            if [ "$HAS_ZIG" -eq 1 ]; then
+              echo "== 安装 Zig 0.14.1（linux-aarch64 原生）=="
+              ZIG_DIR=/tmp/build/zig-linux-aarch64-0.14.1
+              if [ ! -x "$ZIG_DIR/zig" ]; then
+                curl -fsSL --retry 3 -o /tmp/build/zig-linux-aarch64-0.14.1.tar.xz https://ziglang.org/download/0.14.1/zig-linux-aarch64-0.14.1.tar.xz
+                rm -rf "$ZIG_DIR"
+                tar -xJf /tmp/build/zig-linux-aarch64-0.14.1.tar.xz -C /tmp/build
+              fi
+              export PATH="$ZIG_DIR:$PATH"
+              export LAN_ZIG_BIN="$ZIG_DIR/zig"
+              zig version
+            fi
+
+            if [ "$HAS_RUST" -eq 1 ]; then
+              echo "== 安装 Rust stable + clippy =="
+              if [ ! -x /tmp/build/cargo/bin/rustup ]; then
+                curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/build/rustup-init.sh
+                sh /tmp/build/rustup-init.sh -y --profile minimal --default-toolchain stable --component clippy
+              fi
+              rustup toolchain install stable --profile minimal --component clippy
+              rustup default stable
+              rustc --version
+              cargo --version
+              cargo clippy --version
+            fi
+
+            if [ "$HAS_ZIG" -eq 1 ]; then
+              echo "== zig build test =="
+              (cd zig-core && zig build test --prefix /tmp/build/zig-out/test)
+
+              mkdir -p /tmp/build/bin
+              LLVM_NM=$(command -v llvm-nm || true)
+              if [ -z "$LLVM_NM" ]; then
+                LLVM_NM=$(find /usr/lib/llvm-* -maxdepth 2 -type f -name llvm-nm 2>/dev/null | sort -V | tail -n 1)
+              fi
+              if [ -z "$LLVM_NM" ]; then
+                echo "错误：找不到 llvm-nm，无法审计静态库未定义符号" >&2
+                exit 1
+              fi
+              ln -sf "$LLVM_NM" /tmp/build/bin/llvm-nm
+              export PATH="/tmp/build/bin:$PATH"
+
+              echo "== SDK-free 交叉编译检查（aarch64-linux-android / aarch64-apple-ios / aarch64-apple-ios-sim）=="
+              ALLOWED_SYMBOLS='^(__.*|(memcpy|memmove|memset|memcmp|malloc|calloc|realloc|free|abort|exit|_exit|printf|fprintf|snprintf|sprintf|vprintf|vsnprintf|puts|putchar|strlen|strcmp|strncmp|strcpy|strncpy|strcat|strncat|strchr|strrchr|strstr|strtol|strtoul|strtod|qsort|bsearch|getenv|clock|time|rand|srand|pow|sqrt|floor|ceil|fmod|sin|cos|tan|log|exp|pthread_[a-z_]+|sysconf|mmap|munmap|mprotect|open|close|read|write|lseek|fstat|stat|getpid|raise|longjmp|setjmp|dlopen|dlsym|dlclose))$'
+              for target in aarch64-linux-android aarch64-apple-ios aarch64-apple-ios-sim; do
+                echo "-- 交叉编译 target: $target"
+                OUT_DIR=/tmp/build/zig-out/$target
+                rm -rf "$OUT_DIR"
+                (cd zig-core && zig build -Doptimize=ReleaseSafe -Dtarget="$target" --prefix "$OUT_DIR")
+                LIB="$OUT_DIR/lib/libzig_core.a"
+                if [ ! -s "$LIB" ]; then
+                  echo "错误：$target 未生成非空 libzig_core.a" >&2
+                  exit 1
+                fi
+                if file "$LIB" | grep -Eq 'ELF .*shared object|Mach-O .*dynamically linked'; then
+                  echo "错误：$target 产物为动态库，违反零外部动态库依赖" >&2
+                  exit 1
+                fi
+                llvm-nm -u "$LIB" | tee "/tmp/build/undefined-$target.txt"
+                awk '$1 == "U" {print $2}' "/tmp/build/undefined-$target.txt" | sed 's/^_//' | sort -u > "/tmp/build/undefined-symbols-$target.txt"
+                if [ -s "/tmp/build/undefined-symbols-$target.txt" ] && grep -Ev "$ALLOWED_SYMBOLS" "/tmp/build/undefined-symbols-$target.txt"; then
+                  echo "错误：$target 静态库存在非 libc/compiler-rt 的未定义符号" >&2
+                  exit 1
+                fi
+                echo "$target 检查通过：libzig_core.a 非空且仅含标准运行时未定义符号"
+              done
+            fi
+
+            if [ "$HAS_RUST" -eq 1 ]; then
+              echo "== cargo test --workspace --exclude lan-app =="
+              cargo test --workspace --exclude lan-app
+              echo "== cargo clippy --workspace --exclude lan-app --all-targets -- -D warnings =="
+              cargo clippy --workspace --exclude lan-app --all-targets -- -D warnings
+            fi
+
+            echo "stage-build-and-verify 完成"
+        - name: stage-workspace-hygiene
+          script: |
+            set -eu
+            if ! command -v git >/dev/null 2>&1; then
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y --no-install-recommends git
+            fi
+            cd /workspace
+            git config --global --add safe.directory /workspace || true
+            git checkout -- .
+            git clean -fd
+            git clean -fdX
+            if [ -n "$(git status --porcelain)" ]; then
+              echo "错误：/workspace 仍有未提交改动，git-backup 会膨胀：" >&2
+              git status --porcelain >&2
+              exit 1
+            fi
+            echo "workspace 干净：git status --porcelain 为空"
+
+  # 160h 构建池：与 devpool 相同的 ARM64 回归套件，不声明 services: [vscode]
+  api_trigger_build_cipool:
+    - name: lan-arm64-cipool
+      runner:
+        cpus: 16
+        tags: cnb:arch:arm64:v8
+      docker:
+        image: ubuntu:24.04
+      env:
+        CARGO_HOME: /tmp/build/cargo
+        RUSTUP_HOME: /tmp/build/rustup
+        CARGO_TARGET_DIR: /tmp/build/target
+        ZIG_GLOBAL_CACHE_DIR: /tmp/build/zig-cache
+        ZIG_LOCAL_CACHE_DIR: /tmp/build/zig-local-cache
+        ANDROID_SDK_ROOT: /tmp/build/android-sdk
+        ANDROID_HOME: /tmp/build/android-sdk
+        TMPDIR: /tmp/build/tmp
+        CARGO_TERM_COLOR: never
+        RUST_BACKTRACE: "1"
+      stages:
+        - name: stage-build-and-verify
+          script: |
+            set -eu
+            export DEBIAN_FRONTEND=noninteractive
+            mkdir -p /tmp/build/tmp /tmp/build/cargo /tmp/build/rustup /tmp/build/target /tmp/build/zig-cache /tmp/build/zig-local-cache /tmp/build/android-sdk
+
+            if ! command -v git >/dev/null 2>&1; then
+              apt-get update
+              apt-get install -y --no-install-recommends git
+            fi
+            git config --global --add safe.directory "$PWD" || true
+
+            echo "== 仓库卫生检查：零私钥 =="
+            if git grep -nE -- '-----BEGIN ([A-Z0-9]+ )?PRIVATE[[:space:]]+KEY-----' -- . ':(exclude).cnb.yml' > /tmp/build/private-key-hits.txt 2>/dev/null; then
+              echo "错误：仓库中发现疑似私钥内容：" >&2
+              cat /tmp/build/private-key-hits.txt >&2
+              exit 1
+            fi
+
+            echo "== 仓库卫生检查：零个人路径 =="
+            if git grep -nE -- '(/[U]sers/[^/[:space:]]+|/[h]ome/[^/[:space:]]+|[A-Za-z]:\\[U]sers\\[^\\[:space:]]+)' -- . ':(exclude).cnb.yml' > /tmp/build/personal-path-hits.txt 2>/dev/null; then
+              echo "错误：仓库中发现本地用户路径：" >&2
+              cat /tmp/build/personal-path-hits.txt >&2
+              exit 1
+            fi
+
+            echo "== 仓库卫生检查：文档存在性 =="
+            for doc_dir in docs/superpowers/plans docs/superpowers/specs; do
+              if [ ! -d "$doc_dir" ] || ! find "$doc_dir" -type f -name '*.md' -print -quit | grep -q .; then
+                echo "错误：文档目录缺失或为空：$doc_dir" >&2
+                exit 1
+              fi
+            done
+            echo "仓库卫生检查通过：零私钥、零个人路径、文档目录齐全"
+
+            HAS_ZIG=0
+            if [ -f zig-core/build.zig ]; then
+              HAS_ZIG=1
+            fi
+            HAS_RUST=0
+            if [ -f Cargo.toml ]; then
+              HAS_RUST=1
+            fi
+
+            if [ "$HAS_ZIG" -eq 0 ] && [ "$HAS_RUST" -eq 0 ]; then
+              echo "Phase 0 提示：zig-core/build.zig 与 Cargo.toml 均不存在，源码尚未合入。"
+              echo "仓库卫生检查已完成，优雅跳过编译/测试步骤并返回 0；待 Phase 1 源码合入后自动执行完整构建。"
+              exit 0
+            fi
+
+            apt-get update
+            apt-get install -y --no-install-recommends ca-certificates curl xz-utils build-essential pkg-config file llvm
+            export PATH="/tmp/build/cargo/bin:$PATH"
+
+            if [ "$HAS_ZIG" -eq 1 ]; then
+              echo "== 安装 Zig 0.14.1（linux-aarch64 原生）=="
+              ZIG_DIR=/tmp/build/zig-linux-aarch64-0.14.1
+              if [ ! -x "$ZIG_DIR/zig" ]; then
+                curl -fsSL --retry 3 -o /tmp/build/zig-linux-aarch64-0.14.1.tar.xz https://ziglang.org/download/0.14.1/zig-linux-aarch64-0.14.1.tar.xz
+                rm -rf "$ZIG_DIR"
+                tar -xJf /tmp/build/zig-linux-aarch64-0.14.1.tar.xz -C /tmp/build
+              fi
+              export PATH="$ZIG_DIR:$PATH"
+              export LAN_ZIG_BIN="$ZIG_DIR/zig"
+              zig version
+            fi
+
+            if [ "$HAS_RUST" -eq 1 ]; then
+              echo "== 安装 Rust stable + clippy =="
+              if [ ! -x /tmp/build/cargo/bin/rustup ]; then
+                curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/build/rustup-init.sh
+                sh /tmp/build/rustup-init.sh -y --profile minimal --default-toolchain stable --component clippy
+              fi
+              rustup toolchain install stable --profile minimal --component clippy
+              rustup default stable
+              rustc --version
+              cargo --version
+              cargo clippy --version
+            fi
+
+            if [ "$HAS_ZIG" -eq 1 ]; then
+              echo "== zig build test =="
+              (cd zig-core && zig build test --prefix /tmp/build/zig-out/test)
+
+              mkdir -p /tmp/build/bin
+              LLVM_NM=$(command -v llvm-nm || true)
+              if [ -z "$LLVM_NM" ]; then
+                LLVM_NM=$(find /usr/lib/llvm-* -maxdepth 2 -type f -name llvm-nm 2>/dev/null | sort -V | tail -n 1)
+              fi
+              if [ -z "$LLVM_NM" ]; then
+                echo "错误：找不到 llvm-nm，无法审计静态库未定义符号" >&2
+                exit 1
+              fi
+              ln -sf "$LLVM_NM" /tmp/build/bin/llvm-nm
+              export PATH="/tmp/build/bin:$PATH"
+
+              echo "== SDK-free 交叉编译检查（aarch64-linux-android / aarch64-apple-ios / aarch64-apple-ios-sim）=="
+              ALLOWED_SYMBOLS='^(__.*|(memcpy|memmove|memset|memcmp|malloc|calloc|realloc|free|abort|exit|_exit|printf|fprintf|snprintf|sprintf|vprintf|vsnprintf|puts|putchar|strlen|strcmp|strncmp|strcpy|strncpy|strcat|strncat|strchr|strrchr|strstr|strtol|strtoul|strtod|qsort|bsearch|getenv|clock|time|rand|srand|pow|sqrt|floor|ceil|fmod|sin|cos|tan|log|exp|pthread_[a-z_]+|sysconf|mmap|munmap|mprotect|open|close|read|write|lseek|fstat|stat|getpid|raise|longjmp|setjmp|dlopen|dlsym|dlclose))$'
+              for target in aarch64-linux-android aarch64-apple-ios aarch64-apple-ios-sim; do
+                echo "-- 交叉编译 target: $target"
+                OUT_DIR=/tmp/build/zig-out/$target
+                rm -rf "$OUT_DIR"
+                (cd zig-core && zig build -Doptimize=ReleaseSafe -Dtarget="$target" --prefix "$OUT_DIR")
+                LIB="$OUT_DIR/lib/libzig_core.a"
+                if [ ! -s "$LIB" ]; then
+                  echo "错误：$target 未生成非空 libzig_core.a" >&2
+                  exit 1
+                fi
+                if file "$LIB" | grep -Eq 'ELF .*shared object|Mach-O .*dynamically linked'; then
+                  echo "错误：$target 产物为动态库，违反零外部动态库依赖" >&2
+                  exit 1
+                fi
+                llvm-nm -u "$LIB" | tee "/tmp/build/undefined-$target.txt"
+                awk '$1 == "U" {print $2}' "/tmp/build/undefined-$target.txt" | sed 's/^_//' | sort -u > "/tmp/build/undefined-symbols-$target.txt"
+                if [ -s "/tmp/build/undefined-symbols-$target.txt" ] && grep -Ev "$ALLOWED_SYMBOLS" "/tmp/build/undefined-symbols-$target.txt"; then
+                  echo "错误：$target 静态库存在非 libc/compiler-rt 的未定义符号" >&2
+                  exit 1
+                fi
+                echo "$target 检查通过：libzig_core.a 非空且仅含标准运行时未定义符号"
+              done
+            fi
+
+            if [ "$HAS_RUST" -eq 1 ]; then
+              echo "== cargo test --workspace --exclude lan-app =="
+              cargo test --workspace --exclude lan-app
+              echo "== cargo clippy --workspace --exclude lan-app --all-targets -- -D warnings =="
+              cargo clippy --workspace --exclude lan-app --all-targets -- -D warnings
+            fi
+
+            echo "stage-build-and-verify 完成"
+        - name: stage-workspace-hygiene
+          script: |
+            set -eu
+            if ! command -v git >/dev/null 2>&1; then
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y --no-install-recommends git
+            fi
+            cd /workspace
+            git config --global --add safe.directory /workspace || true
+            git checkout -- .
+            git clean -fd
+            git clean -fdX
+            if [ -n "$(git status --porcelain)" ]; then
+              echo "错误：/workspace 仍有未提交改动，git-backup 会膨胀：" >&2
+              git status --porcelain >&2
+              exit 1
+            fi
+            echo "workspace 干净：git status --porcelain 为空"
+
+  # Android 构建必须使用 x86_64 节点：Google 官方 Android NDK 与 build-tools（aapt2 / d8）
+  # 的 Linux 预编译包仅提供 linux-x86_64，官方不存在 linux-aarch64 工具链。
+  # 1600h 开发池：Makepad Android APK 构建（带 vscode）
+  api_trigger_build_devpool_android_x86:
+    - name: lan-android-x86-devpool
+      runner:
+        cpus: 16
+        tags: cnb:arch:amd64
+      services:
+        - vscode
+      docker:
+        image: ubuntu:24.04
+      env:
+        CARGO_HOME: /tmp/build/cargo
+        RUSTUP_HOME: /tmp/build/rustup
+        CARGO_TARGET_DIR: /tmp/build/target
+        ZIG_GLOBAL_CACHE_DIR: /tmp/build/zig-cache
+        ZIG_LOCAL_CACHE_DIR: /tmp/build/zig-local-cache
+        ANDROID_SDK_ROOT: /tmp/build/android-sdk
+        ANDROID_HOME: /tmp/build/android-sdk
+        TMPDIR: /tmp/build/tmp
+        CARGO_TERM_COLOR: never
+        RUST_BACKTRACE: "1"
+      stages:
+        - name: stage-build-and-verify
+          script: |
+            set -eu
+            export DEBIAN_FRONTEND=noninteractive
+            mkdir -p /tmp/build/tmp /tmp/build/cargo /tmp/build/rustup /tmp/build/target /tmp/build/zig-cache /tmp/build/zig-local-cache /tmp/build/android-sdk
+
+            if ! command -v git >/dev/null 2>&1; then
+              apt-get update
+              apt-get install -y --no-install-recommends git
+            fi
+            git config --global --add safe.directory "$PWD" || true
+
+            echo "== 仓库卫生检查：零私钥 =="
+            if git grep -nE -- '-----BEGIN ([A-Z0-9]+ )?PRIVATE[[:space:]]+KEY-----' -- . ':(exclude).cnb.yml' > /tmp/build/private-key-hits.txt 2>/dev/null; then
+              echo "错误：仓库中发现疑似私钥内容：" >&2
+              cat /tmp/build/private-key-hits.txt >&2
+              exit 1
+            fi
+
+            echo "== 仓库卫生检查：零个人路径 =="
+            if git grep -nE -- '(/[U]sers/[^/[:space:]]+|/[h]ome/[^/[:space:]]+|[A-Za-z]:\\[U]sers\\[^\\[:space:]]+)' -- . ':(exclude).cnb.yml' > /tmp/build/personal-path-hits.txt 2>/dev/null; then
+              echo "错误：仓库中发现本地用户路径：" >&2
+              cat /tmp/build/personal-path-hits.txt >&2
+              exit 1
+            fi
+
+            echo "== 仓库卫生检查：文档存在性 =="
+            for doc_dir in docs/superpowers/plans docs/superpowers/specs; do
+              if [ ! -d "$doc_dir" ] || ! find "$doc_dir" -type f -name '*.md' -print -quit | grep -q .; then
+                echo "错误：文档目录缺失或为空：$doc_dir" >&2
+                exit 1
+              fi
+            done
+            echo "仓库卫生检查通过：零私钥、零个人路径、文档目录齐全"
+
+            if [ ! -f crates/lan-app/Cargo.toml ]; then
+              echo "Phase 0 提示：crates/lan-app/Cargo.toml 不存在，Makepad Android 壳尚未合入。"
+              echo "仓库卫生检查已完成，优雅跳过 Android APK 构建并返回 0；源码合入后自动执行完整构建。"
+              exit 0
+            fi
+
+            apt-get update
+            apt-get install -y --no-install-recommends ca-certificates curl xz-utils build-essential pkg-config file unzip zip openjdk-21-jdk-headless
+            export PATH="/tmp/build/cargo/bin:$PATH"
+
+            echo "== 安装 Zig 0.14.1（linux-x86_64 原生）=="
+            ZIG_DIR=/tmp/build/zig-linux-x86_64-0.14.1
+            if [ ! -x "$ZIG_DIR/zig" ]; then
+              curl -fsSL --retry 3 -o /tmp/build/zig-linux-x86_64-0.14.1.tar.xz https://ziglang.org/download/0.14.1/zig-linux-x86_64-0.14.1.tar.xz
+              rm -rf "$ZIG_DIR"
+              tar -xJf /tmp/build/zig-linux-x86_64-0.14.1.tar.xz -C /tmp/build
+            fi
+            export PATH="$ZIG_DIR:$PATH"
+            export LAN_ZIG_BIN="$ZIG_DIR/zig"
+            zig version
+
+            echo "== 安装 Rust stable + aarch64-linux-android =="
+            if [ ! -x /tmp/build/cargo/bin/rustup ]; then
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/build/rustup-init.sh
+              sh /tmp/build/rustup-init.sh -y --profile minimal --default-toolchain stable
+            fi
+            rustup toolchain install stable --profile minimal
+            rustup default stable
+            rustup target add aarch64-linux-android
+            rustc --version
+            cargo --version
+
+            echo "== 安装 cargo-makepad（pin --rev 15cf31c3a0f67f762acf7c382b8322554b6415d3）=="
+            cargo install --git https://github.com/makepad/makepad.git --rev 15cf31c3a0f67f762acf7c382b8322554b6415d3 cargo-makepad
+
+            export LAN_REPO_URL="https://cnb.cool/sladjkhfjklashfas/lan"
+            echo "== 安装 Android SDK / NDK（cargo-makepad install-toolchain）=="
+            mkdir -p "$ANDROID_SDK_ROOT"
+            cargo makepad android --abi=aarch64 install-toolchain
+
+            echo "== 构建 Android APK =="
+            cargo makepad android --abi=aarch64 --no-icon build -p lan-app --release
+
+            APK_DIR="$CARGO_TARGET_DIR/android/makepad-android-apk/lan_app/apk"
+            if ! ls "$APK_DIR"/*.apk >/dev/null 2>&1; then
+              echo "错误：未找到 Android APK 产物：$APK_DIR/*.apk" >&2
+              exit 1
+            fi
+            ls -lh "$APK_DIR"/*.apk
+            echo "Android APK 构建完成"
+        - name: stage-workspace-hygiene
+          script: |
+            set -eu
+            if ! command -v git >/dev/null 2>&1; then
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y --no-install-recommends git
+            fi
+            cd /workspace
+            git config --global --add safe.directory /workspace || true
+            git checkout -- .
+            git clean -fd
+            git clean -fdX
+            if [ -n "$(git status --porcelain)" ]; then
+              echo "错误：/workspace 仍有未提交改动，git-backup 会膨胀：" >&2
+              git status --porcelain >&2
+              exit 1
+            fi
+            echo "workspace 干净：git status --porcelain 为空"
+
+  # x86_64 构建池：与 devpool 相同的 Android APK 构建，不声明 services: [vscode]
+  api_trigger_build_cipool_android_x86:
+    - name: lan-android-x86-cipool
+      runner:
+        cpus: 16
+        tags: cnb:arch:amd64
+      docker:
+        image: ubuntu:24.04
+      env:
+        CARGO_HOME: /tmp/build/cargo
+        RUSTUP_HOME: /tmp/build/rustup
+        CARGO_TARGET_DIR: /tmp/build/target
+        ZIG_GLOBAL_CACHE_DIR: /tmp/build/zig-cache
+        ZIG_LOCAL_CACHE_DIR: /tmp/build/zig-local-cache
+        ANDROID_SDK_ROOT: /tmp/build/android-sdk
+        ANDROID_HOME: /tmp/build/android-sdk
+        TMPDIR: /tmp/build/tmp
+        CARGO_TERM_COLOR: never
+        RUST_BACKTRACE: "1"
+      stages:
+        - name: stage-build-and-verify
+          script: |
+            set -eu
+            export DEBIAN_FRONTEND=noninteractive
+            mkdir -p /tmp/build/tmp /tmp/build/cargo /tmp/build/rustup /tmp/build/target /tmp/build/zig-cache /tmp/build/zig-local-cache /tmp/build/android-sdk
+
+            if ! command -v git >/dev/null 2>&1; then
+              apt-get update
+              apt-get install -y --no-install-recommends git
+            fi
+            git config --global --add safe.directory "$PWD" || true
+
+            echo "== 仓库卫生检查：零私钥 =="
+            if git grep -nE -- '-----BEGIN ([A-Z0-9]+ )?PRIVATE[[:space:]]+KEY-----' -- . ':(exclude).cnb.yml' > /tmp/build/private-key-hits.txt 2>/dev/null; then
+              echo "错误：仓库中发现疑似私钥内容：" >&2
+              cat /tmp/build/private-key-hits.txt >&2
+              exit 1
+            fi
+
+            echo "== 仓库卫生检查：零个人路径 =="
+            if git grep -nE -- '(/[U]sers/[^/[:space:]]+|/[h]ome/[^/[:space:]]+|[A-Za-z]:\\[U]sers\\[^\\[:space:]]+)' -- . ':(exclude).cnb.yml' > /tmp/build/personal-path-hits.txt 2>/dev/null; then
+              echo "错误：仓库中发现本地用户路径：" >&2
+              cat /tmp/build/personal-path-hits.txt >&2
+              exit 1
+            fi
+
+            echo "== 仓库卫生检查：文档存在性 =="
+            for doc_dir in docs/superpowers/plans docs/superpowers/specs; do
+              if [ ! -d "$doc_dir" ] || ! find "$doc_dir" -type f -name '*.md' -print -quit | grep -q .; then
+                echo "错误：文档目录缺失或为空：$doc_dir" >&2
+                exit 1
+              fi
+            done
+            echo "仓库卫生检查通过：零私钥、零个人路径、文档目录齐全"
+
+            if [ ! -f crates/lan-app/Cargo.toml ]; then
+              echo "Phase 0 提示：crates/lan-app/Cargo.toml 不存在，Makepad Android 壳尚未合入。"
+              echo "仓库卫生检查已完成，优雅跳过 Android APK 构建并返回 0；源码合入后自动执行完整构建。"
+              exit 0
+            fi
+
+            apt-get update
+            apt-get install -y --no-install-recommends ca-certificates curl xz-utils build-essential pkg-config file unzip zip openjdk-21-jdk-headless
+            export PATH="/tmp/build/cargo/bin:$PATH"
+
+            echo "== 安装 Zig 0.14.1（linux-x86_64 原生）=="
+            ZIG_DIR=/tmp/build/zig-linux-x86_64-0.14.1
+            if [ ! -x "$ZIG_DIR/zig" ]; then
+              curl -fsSL --retry 3 -o /tmp/build/zig-linux-x86_64-0.14.1.tar.xz https://ziglang.org/download/0.14.1/zig-linux-x86_64-0.14.1.tar.xz
+              rm -rf "$ZIG_DIR"
+              tar -xJf /tmp/build/zig-linux-x86_64-0.14.1.tar.xz -C /tmp/build
+            fi
+            export PATH="$ZIG_DIR:$PATH"
+            export LAN_ZIG_BIN="$ZIG_DIR/zig"
+            zig version
+
+            echo "== 安装 Rust stable + aarch64-linux-android =="
+            if [ ! -x /tmp/build/cargo/bin/rustup ]; then
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/build/rustup-init.sh
+              sh /tmp/build/rustup-init.sh -y --profile minimal --default-toolchain stable
+            fi
+            rustup toolchain install stable --profile minimal
+            rustup default stable
+            rustup target add aarch64-linux-android
+            rustc --version
+            cargo --version
+
+            echo "== 安装 cargo-makepad（pin --rev 15cf31c3a0f67f762acf7c382b8322554b6415d3）=="
+            cargo install --git https://github.com/makepad/makepad.git --rev 15cf31c3a0f67f762acf7c382b8322554b6415d3 cargo-makepad
+
+            export LAN_REPO_URL="https://cnb.cool/sladjkhfjklashfas/lan"
+            echo "== 安装 Android SDK / NDK（cargo-makepad install-toolchain）=="
+            mkdir -p "$ANDROID_SDK_ROOT"
+            cargo makepad android --abi=aarch64 install-toolchain
+
+            echo "== 构建 Android APK =="
+            cargo makepad android --abi=aarch64 --no-icon build -p lan-app --release
+
+            APK_DIR="$CARGO_TARGET_DIR/android/makepad-android-apk/lan_app/apk"
+            if ! ls "$APK_DIR"/*.apk >/dev/null 2>&1; then
+              echo "错误：未找到 Android APK 产物：$APK_DIR/*.apk" >&2
+              exit 1
+            fi
+            ls -lh "$APK_DIR"/*.apk
+            echo "Android APK 构建完成"
+        - name: stage-workspace-hygiene
+          script: |
+            set -eu
+            if ! command -v git >/dev/null 2>&1; then
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y --no-install-recommends git
+            fi
+            cd /workspace
+            git config --global --add safe.directory /workspace || true
+            git checkout -- .
+            git clean -fd
+            git clean -fdX
+            if [ -n "$(git status --porcelain)" ]; then
+              echo "错误：/workspace 仍有未提交改动，git-backup 会膨胀：" >&2
+              git status --porcelain >&2
+              exit 1
+            fi
+            echo "workspace 干净：git status --porcelain 为空"
+
+  # 页面手动触发：ARM64 回归套件，无 vscode
+  web_trigger_build:
+    - name: lan-arm64-web
+      runner:
+        cpus: 16
+        tags: cnb:arch:arm64:v8
+      docker:
+        image: ubuntu:24.04
+      env:
+        CARGO_HOME: /tmp/build/cargo
+        RUSTUP_HOME: /tmp/build/rustup
+        CARGO_TARGET_DIR: /tmp/build/target
+        ZIG_GLOBAL_CACHE_DIR: /tmp/build/zig-cache
+        ZIG_LOCAL_CACHE_DIR: /tmp/build/zig-local-cache
+        ANDROID_SDK_ROOT: /tmp/build/android-sdk
+        ANDROID_HOME: /tmp/build/android-sdk
+        TMPDIR: /tmp/build/tmp
+        CARGO_TERM_COLOR: never
+        RUST_BACKTRACE: "1"
+      stages:
+        - name: stage-build-and-verify
+          script: |
+            set -eu
+            export DEBIAN_FRONTEND=noninteractive
+            mkdir -p /tmp/build/tmp /tmp/build/cargo /tmp/build/rustup /tmp/build/target /tmp/build/zig-cache /tmp/build/zig-local-cache /tmp/build/android-sdk
+
+            if ! command -v git >/dev/null 2>&1; then
+              apt-get update
+              apt-get install -y --no-install-recommends git
+            fi
+            git config --global --add safe.directory "$PWD" || true
+
+            echo "== 仓库卫生检查：零私钥 =="
+            if git grep -nE -- '-----BEGIN ([A-Z0-9]+ )?PRIVATE[[:space:]]+KEY-----' -- . ':(exclude).cnb.yml' > /tmp/build/private-key-hits.txt 2>/dev/null; then
+              echo "错误：仓库中发现疑似私钥内容：" >&2
+              cat /tmp/build/private-key-hits.txt >&2
+              exit 1
+            fi
+
+            echo "== 仓库卫生检查：零个人路径 =="
+            if git grep -nE -- '(/[U]sers/[^/[:space:]]+|/[h]ome/[^/[:space:]]+|[A-Za-z]:\\[U]sers\\[^\\[:space:]]+)' -- . ':(exclude).cnb.yml' > /tmp/build/personal-path-hits.txt 2>/dev/null; then
+              echo "错误：仓库中发现本地用户路径：" >&2
+              cat /tmp/build/personal-path-hits.txt >&2
+              exit 1
+            fi
+
+            echo "== 仓库卫生检查：文档存在性 =="
+            for doc_dir in docs/superpowers/plans docs/superpowers/specs; do
+              if [ ! -d "$doc_dir" ] || ! find "$doc_dir" -type f -name '*.md' -print -quit | grep -q .; then
+                echo "错误：文档目录缺失或为空：$doc_dir" >&2
+                exit 1
+              fi
+            done
+            echo "仓库卫生检查通过：零私钥、零个人路径、文档目录齐全"
+
+            HAS_ZIG=0
+            if [ -f zig-core/build.zig ]; then
+              HAS_ZIG=1
+            fi
+            HAS_RUST=0
+            if [ -f Cargo.toml ]; then
+              HAS_RUST=1
+            fi
+
+            if [ "$HAS_ZIG" -eq 0 ] && [ "$HAS_RUST" -eq 0 ]; then
+              echo "Phase 0 提示：zig-core/build.zig 与 Cargo.toml 均不存在，源码尚未合入。"
+              echo "仓库卫生检查已完成，优雅跳过编译/测试步骤并返回 0；待 Phase 1 源码合入后自动执行完整构建。"
+              exit 0
+            fi
+
+            apt-get update
+            apt-get install -y --no-install-recommends ca-certificates curl xz-utils build-essential pkg-config file llvm
+            export PATH="/tmp/build/cargo/bin:$PATH"
+
+            if [ "$HAS_ZIG" -eq 1 ]; then
+              echo "== 安装 Zig 0.14.1（linux-aarch64 原生）=="
+              ZIG_DIR=/tmp/build/zig-linux-aarch64-0.14.1
+              if [ ! -x "$ZIG_DIR/zig" ]; then
+                curl -fsSL --retry 3 -o /tmp/build/zig-linux-aarch64-0.14.1.tar.xz https://ziglang.org/download/0.14.1/zig-linux-aarch64-0.14.1.tar.xz
+                rm -rf "$ZIG_DIR"
+                tar -xJf /tmp/build/zig-linux-aarch64-0.14.1.tar.xz -C /tmp/build
+              fi
+              export PATH="$ZIG_DIR:$PATH"
+              export LAN_ZIG_BIN="$ZIG_DIR/zig"
+              zig version
+            fi
+
+            if [ "$HAS_RUST" -eq 1 ]; then
+              echo "== 安装 Rust stable + clippy =="
+              if [ ! -x /tmp/build/cargo/bin/rustup ]; then
+                curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/build/rustup-init.sh
+                sh /tmp/build/rustup-init.sh -y --profile minimal --default-toolchain stable --component clippy
+              fi
+              rustup toolchain install stable --profile minimal --component clippy
+              rustup default stable
+              rustc --version
+              cargo --version
+              cargo clippy --version
+            fi
+
+            if [ "$HAS_ZIG" -eq 1 ]; then
+              echo "== zig build test =="
+              (cd zig-core && zig build test --prefix /tmp/build/zig-out/test)
+
+              mkdir -p /tmp/build/bin
+              LLVM_NM=$(command -v llvm-nm || true)
+              if [ -z "$LLVM_NM" ]; then
+                LLVM_NM=$(find /usr/lib/llvm-* -maxdepth 2 -type f -name llvm-nm 2>/dev/null | sort -V | tail -n 1)
+              fi
+              if [ -z "$LLVM_NM" ]; then
+                echo "错误：找不到 llvm-nm，无法审计静态库未定义符号" >&2
+                exit 1
+              fi
+              ln -sf "$LLVM_NM" /tmp/build/bin/llvm-nm
+              export PATH="/tmp/build/bin:$PATH"
+
+              echo "== SDK-free 交叉编译检查（aarch64-linux-android / aarch64-apple-ios / aarch64-apple-ios-sim）=="
+              ALLOWED_SYMBOLS='^(__.*|(memcpy|memmove|memset|memcmp|malloc|calloc|realloc|free|abort|exit|_exit|printf|fprintf|snprintf|sprintf|vprintf|vsnprintf|puts|putchar|strlen|strcmp|strncmp|strcpy|strncpy|strcat|strncat|strchr|strrchr|strstr|strtol|strtoul|strtod|qsort|bsearch|getenv|clock|time|rand|srand|pow|sqrt|floor|ceil|fmod|sin|cos|tan|log|exp|pthread_[a-z_]+|sysconf|mmap|munmap|mprotect|open|close|read|write|lseek|fstat|stat|getpid|raise|longjmp|setjmp|dlopen|dlsym|dlclose))$'
+              for target in aarch64-linux-android aarch64-apple-ios aarch64-apple-ios-sim; do
+                echo "-- 交叉编译 target: $target"
+                OUT_DIR=/tmp/build/zig-out/$target
+                rm -rf "$OUT_DIR"
+                (cd zig-core && zig build -Doptimize=ReleaseSafe -Dtarget="$target" --prefix "$OUT_DIR")
+                LIB="$OUT_DIR/lib/libzig_core.a"
+                if [ ! -s "$LIB" ]; then
+                  echo "错误：$target 未生成非空 libzig_core.a" >&2
+                  exit 1
+                fi
+                if file "$LIB" | grep -Eq 'ELF .*shared object|Mach-O .*dynamically linked'; then
+                  echo "错误：$target 产物为动态库，违反零外部动态库依赖" >&2
+                  exit 1
+                fi
+                llvm-nm -u "$LIB" | tee "/tmp/build/undefined-$target.txt"
+                awk '$1 == "U" {print $2}' "/tmp/build/undefined-$target.txt" | sed 's/^_//' | sort -u > "/tmp/build/undefined-symbols-$target.txt"
+                if [ -s "/tmp/build/undefined-symbols-$target.txt" ] && grep -Ev "$ALLOWED_SYMBOLS" "/tmp/build/undefined-symbols-$target.txt"; then
+                  echo "错误：$target 静态库存在非 libc/compiler-rt 的未定义符号" >&2
+                  exit 1
+                fi
+                echo "$target 检查通过：libzig_core.a 非空且仅含标准运行时未定义符号"
+              done
+            fi
+
+            if [ "$HAS_RUST" -eq 1 ]; then
+              echo "== cargo test --workspace --exclude lan-app =="
+              cargo test --workspace --exclude lan-app
+              echo "== cargo clippy --workspace --exclude lan-app --all-targets -- -D warnings =="
+              cargo clippy --workspace --exclude lan-app --all-targets -- -D warnings
+            fi
+
+            echo "stage-build-and-verify 完成"
+        - name: stage-workspace-hygiene
+          script: |
+            set -eu
+            if ! command -v git >/dev/null 2>&1; then
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y --no-install-recommends git
+            fi
+            cd /workspace
+            git config --global --add safe.directory /workspace || true
+            git checkout -- .
+            git clean -fd
+            git clean -fdX
+            if [ -n "$(git status --porcelain)" ]; then
+              echo "错误：/workspace 仍有未提交改动，git-backup 会膨胀：" >&2
+              git status --porcelain >&2
+              exit 1
+            fi
+            echo "workspace 干净：git status --porcelain 为空"
+
+  # 页面手动触发：x86_64 Android APK 构建，无 vscode
+  web_trigger_build_android_x86:
+    - name: lan-android-x86-web
+      runner:
+        cpus: 16
+        tags: cnb:arch:amd64
+      docker:
+        image: ubuntu:24.04
+      env:
+        CARGO_HOME: /tmp/build/cargo
+        RUSTUP_HOME: /tmp/build/rustup
+        CARGO_TARGET_DIR: /tmp/build/target
+        ZIG_GLOBAL_CACHE_DIR: /tmp/build/zig-cache
+        ZIG_LOCAL_CACHE_DIR: /tmp/build/zig-local-cache
+        ANDROID_SDK_ROOT: /tmp/build/android-sdk
+        ANDROID_HOME: /tmp/build/android-sdk
+        TMPDIR: /tmp/build/tmp
+        CARGO_TERM_COLOR: never
+        RUST_BACKTRACE: "1"
+      stages:
+        - name: stage-build-and-verify
+          script: |
+            set -eu
+            export DEBIAN_FRONTEND=noninteractive
+            mkdir -p /tmp/build/tmp /tmp/build/cargo /tmp/build/rustup /tmp/build/target /tmp/build/zig-cache /tmp/build/zig-local-cache /tmp/build/android-sdk
+
+            if ! command -v git >/dev/null 2>&1; then
+              apt-get update
+              apt-get install -y --no-install-recommends git
+            fi
+            git config --global --add safe.directory "$PWD" || true
+
+            echo "== 仓库卫生检查：零私钥 =="
+            if git grep -nE -- '-----BEGIN ([A-Z0-9]+ )?PRIVATE[[:space:]]+KEY-----' -- . ':(exclude).cnb.yml' > /tmp/build/private-key-hits.txt 2>/dev/null; then
+              echo "错误：仓库中发现疑似私钥内容：" >&2
+              cat /tmp/build/private-key-hits.txt >&2
+              exit 1
+            fi
+
+            echo "== 仓库卫生检查：零个人路径 =="
+            if git grep -nE -- '(/[U]sers/[^/[:space:]]+|/[h]ome/[^/[:space:]]+|[A-Za-z]:\\[U]sers\\[^\\[:space:]]+)' -- . ':(exclude).cnb.yml' > /tmp/build/personal-path-hits.txt 2>/dev/null; then
+              echo "错误：仓库中发现本地用户路径：" >&2
+              cat /tmp/build/personal-path-hits.txt >&2
+              exit 1
+            fi
+
+            echo "== 仓库卫生检查：文档存在性 =="
+            for doc_dir in docs/superpowers/plans docs/superpowers/specs; do
+              if [ ! -d "$doc_dir" ] || ! find "$doc_dir" -type f -name '*.md' -print -quit | grep -q .; then
+                echo "错误：文档目录缺失或为空：$doc_dir" >&2
+                exit 1
+              fi
+            done
+            echo "仓库卫生检查通过：零私钥、零个人路径、文档目录齐全"
+
+            if [ ! -f crates/lan-app/Cargo.toml ]; then
+              echo "Phase 0 提示：crates/lan-app/Cargo.toml 不存在，Makepad Android 壳尚未合入。"
+              echo "仓库卫生检查已完成，优雅跳过 Android APK 构建并返回 0；源码合入后自动执行完整构建。"
+              exit 0
+            fi
+
+            apt-get update
+            apt-get install -y --no-install-recommends ca-certificates curl xz-utils build-essential pkg-config file unzip zip openjdk-21-jdk-headless
+            export PATH="/tmp/build/cargo/bin:$PATH"
+
+            echo "== 安装 Zig 0.14.1（linux-x86_64 原生）=="
+            ZIG_DIR=/tmp/build/zig-linux-x86_64-0.14.1
+            if [ ! -x "$ZIG_DIR/zig" ]; then
+              curl -fsSL --retry 3 -o /tmp/build/zig-linux-x86_64-0.14.1.tar.xz https://ziglang.org/download/0.14.1/zig-linux-x86_64-0.14.1.tar.xz
+              rm -rf "$ZIG_DIR"
+              tar -xJf /tmp/build/zig-linux-x86_64-0.14.1.tar.xz -C /tmp/build
+            fi
+            export PATH="$ZIG_DIR:$PATH"
+            export LAN_ZIG_BIN="$ZIG_DIR/zig"
+            zig version
+
+            echo "== 安装 Rust stable + aarch64-linux-android =="
+            if [ ! -x /tmp/build/cargo/bin/rustup ]; then
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/build/rustup-init.sh
+              sh /tmp/build/rustup-init.sh -y --profile minimal --default-toolchain stable
+            fi
+            rustup toolchain install stable --profile minimal
+            rustup default stable
+            rustup target add aarch64-linux-android
+            rustc --version
+            cargo --version
+
+            echo "== 安装 cargo-makepad（pin --rev 15cf31c3a0f67f762acf7c382b8322554b6415d3）=="
+            cargo install --git https://github.com/makepad/makepad.git --rev 15cf31c3a0f67f762acf7c382b8322554b6415d3 cargo-makepad
+
+            export LAN_REPO_URL="https://cnb.cool/sladjkhfjklashfas/lan"
+            echo "== 安装 Android SDK / NDK（cargo-makepad install-toolchain）=="
+            mkdir -p "$ANDROID_SDK_ROOT"
+            cargo makepad android --abi=aarch64 install-toolchain
+
+            echo "== 构建 Android APK =="
+            cargo makepad android --abi=aarch64 --no-icon build -p lan-app --release
+
+            APK_DIR="$CARGO_TARGET_DIR/android/makepad-android-apk/lan_app/apk"
+            if ! ls "$APK_DIR"/*.apk >/dev/null 2>&1; then
+              echo "错误：未找到 Android APK 产物：$APK_DIR/*.apk" >&2
+              exit 1
+            fi
+            ls -lh "$APK_DIR"/*.apk
+            echo "Android APK 构建完成"
+        - name: stage-workspace-hygiene
+          script: |
+            set -eu
+            if ! command -v git >/dev/null 2>&1; then
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y --no-install-recommends git
+            fi
+            cd /workspace
+            git config --global --add safe.directory /workspace || true
+            git checkout -- .
+            git clean -fd
+            git clean -fdX
+            if [ -n "$(git status --porcelain)" ]; then
+              echo "错误：/workspace 仍有未提交改动，git-backup 会膨胀：" >&2
+              git status --porcelain >&2
+              exit 1
+            fi
+            echo "workspace 干净：git status --porcelain 为空"

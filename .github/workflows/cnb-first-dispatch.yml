@@ -1,0 +1,371 @@
+name: CNB-first Dispatch (Lan)
+
+# 岚（Lan）的 CNB 优先 + 三级配额自动降级调度：
+#   1. Tier 1：CNB 1600h 开发池（api_trigger_build_devpool*，services: [vscode]）
+#   2. Tier 2：CNB 160h 构建池（api_trigger_build_cipool*，无 vscode）
+#   3. Tier 3：GitHub Actions 兜底（门控关闭 / 双池不足 / CNB API 不可达时）
+#
+# 人工门控双保险：只有仓库变量 CNB_TRIGGER_ENABLED == 'true' 且配置了
+# secrets.CNB_TOKEN 时，.github/scripts/cnb-dispatch.sh 才会远程调用 CNB OpenAPI；
+# 否则脚本直接输出 executed_on=fallback_github，由本文件的 fallback-* job 兜底。
+#
+# 明确保留在 GitHub Actions 原生执行：
+#   * iOS Unsigned IPA —— 依赖 Xcode / iphoneos SDK / PlistBuddy，CNB 仅 Linux 容器，
+#     绝不把 iOS 构建强塞给 CNB。见 ios-ipa-macos job。
+#
+# 防双跑互斥：dispatch-* 与 fallback-* 通过 executed_on 输出严格二选一；
+# fallback-* 只在 dispatch-* 已完成且明确回退时启动，二者绝不同时执行。
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: '要执行的目标（arm64-core 为默认）'
+        required: true
+        type: choice
+        default: arm64-core
+        options:
+          - arm64-core
+          - android-x86
+          - all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cnb-first-dispatch-${{ github.event_name }}-${{ github.ref }}-${{ github.event.inputs.target || 'auto' }}
+  cancel-in-progress: false
+
+env:
+  CNB_ORG: sladjkhfjklashfas
+  CNB_REPO: sladjkhfjklashfas/lan
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # ARM64 core：push / pull_request 默认执行；workflow_dispatch 的
+  # target=arm64-core 或 target=all 时执行。
+  # ---------------------------------------------------------------------------
+  dispatch-arm64-core:
+    name: Dispatch ARM64 core (CNB first)
+    if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.target == 'arm64-core' || github.event.inputs.target == 'all' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    outputs:
+      executed_on: ${{ steps.dispatch.outputs.executed_on }}
+      cnb_sn: ${{ steps.dispatch.outputs.cnb_sn }}
+      cnb_status: ${{ steps.dispatch.outputs.cnb_status }}
+      fallback_reason: ${{ steps.dispatch.outputs.fallback_reason }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Dispatch with tiered fallback
+        id: dispatch
+        env:
+          CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
+          CNB_TRIGGER_ENABLED: ${{ vars.CNB_TRIGGER_ENABLED || 'false' }}
+          CNB_DEVPOOL_EVENT: api_trigger_build_devpool
+          CNB_CIPOOL_EVENT: api_trigger_build_cipool
+          CNB_TARGET_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
+          CNB_TARGET_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          CNB_EXPECTED_STAGES: '2'
+        run: bash .github/scripts/cnb-dispatch.sh
+
+  # ---------------------------------------------------------------------------
+  # Tier 3 兜底：严格互斥，只在 CNB 明确回退时执行。
+  # ---------------------------------------------------------------------------
+  fallback-arm64-core:
+    name: Fallback ARM64 core (GitHub Actions)
+    needs: dispatch-arm64-core
+    if: needs.dispatch-arm64-core.outputs.executed_on == 'fallback_github'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Repository hygiene (zero private keys, zero personal paths, docs)
+        run: |
+          set -euo pipefail
+
+          echo "== 仓库卫生检查：零私钥 =="
+          if files="$(git grep -lE -- '-----BEGIN ([A-Z0-9]+ )?PRIVATE[[:space:]]+KEY-----' -- . 2>/dev/null)"; then
+            echo "::error title=Private key detected::以下文件包含疑似私钥，请立即移除（内容不打印）。"
+            printf '%s\n' "$files"
+            exit 1
+          fi
+
+          echo "== 仓库卫生检查：零个人路径 =="
+          if files="$(git grep -lE -- '(/[U]sers/[^/[:space:]]+|/[h]ome/[^/[:space:]]+|[A-Za-z]:\\[U]sers\\[^\\[:space:]]+)' -- . 2>/dev/null)"; then
+            echo "::error title=Personal path detected::以下文件包含本地用户路径，请改为相对路径（内容不打印）。"
+            printf '%s\n' "$files"
+            exit 1
+          fi
+
+          echo "== 仓库卫生检查：docs 存在性 =="
+          docs_file="$(find docs -type f -name '*.md' -print -quit 2>/dev/null || true)"
+          if [ ! -d docs ] || [ -z "$docs_file" ]; then
+            echo "::error title=Docs missing::docs 目录缺失或不含任何 Markdown 文档。"
+            exit 1
+          fi
+          echo "仓库卫生检查通过：零私钥、零个人路径、docs 存在"
+
+      - name: Detect Phase 0 source landing
+        id: phase0
+        run: |
+          set -euo pipefail
+          has_zig=false
+          has_rust=false
+          if [ -f zig-core/build.zig ]; then has_zig=true; fi
+          if [ -f Cargo.toml ]; then has_rust=true; fi
+          echo "has_zig=$has_zig" >> "$GITHUB_OUTPUT"
+          echo "has_rust=$has_rust" >> "$GITHUB_OUTPUT"
+          if [ "$has_zig" = false ] && [ "$has_rust" = false ]; then
+            echo "::notice title=Phase 0::zig-core/build.zig 与 Cargo.toml 均未落地，优雅跳过构建与测试。"
+          fi
+
+      - name: Install Zig 0.14.1
+        if: steps.phase0.outputs.has_zig == 'true' || steps.phase0.outputs.has_rust == 'true'
+        run: |
+          set -euo pipefail
+          zig_version=0.14.1
+          zig_dir="$RUNNER_TEMP/zig-linux-x86_64-$zig_version"
+          if [ ! -x "$zig_dir/zig" ]; then
+            archive="$RUNNER_TEMP/zig-linux-x86_64-$zig_version.tar.xz"
+            curl -fsSL --retry 3 -o "$archive" "https://ziglang.org/download/$zig_version/zig-linux-x86_64-$zig_version.tar.xz"
+            rm -rf "$zig_dir" "$RUNNER_TEMP/zig-extract"
+            mkdir -p "$RUNNER_TEMP/zig-extract"
+            tar -xJf "$archive" -C "$RUNNER_TEMP/zig-extract"
+            mv "$RUNNER_TEMP/zig-extract/zig-linux-x86_64-$zig_version" "$zig_dir"
+          fi
+          echo "$zig_dir" >> "$GITHUB_PATH"
+          "$zig_dir/zig" version
+
+      - name: Install Rust stable and clippy
+        if: steps.phase0.outputs.has_zig == 'true' || steps.phase0.outputs.has_rust == 'true'
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+          rustc --version
+          cargo --version
+
+      - name: Run Zig tests
+        if: steps.phase0.outputs.has_zig == 'true'
+        working-directory: zig-core
+        run: zig build test --prefix "$RUNNER_TEMP/zig-test-out"
+
+      - name: Cross-compile SDK-free static library
+        if: steps.phase0.outputs.has_zig == 'true'
+        run: |
+          set -euo pipefail
+          for target in aarch64-linux-android aarch64-apple-ios aarch64-apple-ios-sim; do
+            out="$RUNNER_TEMP/zig-cross/$target"
+            rm -rf "$out"
+            (cd zig-core && zig build -Doptimize=ReleaseSafe -Dtarget="$target" --prefix "$out")
+            lib="$out/lib/libzig_core.a"
+            if [ ! -s "$lib" ]; then
+              echo "::error title=Missing static library::$target 未生成非空 libzig_core.a。"
+              exit 1
+            fi
+            if file "$lib" | grep -Eq 'ELF .*shared object|Mach-O .*dynamically linked'; then
+              echo "::error title=Dynamic library::$target 产物不是静态库。"
+              exit 1
+            fi
+            echo "$target：libzig_core.a 非空且为静态库"
+          done
+
+      - name: Run Rust tests and clippy
+        if: steps.phase0.outputs.has_rust == 'true'
+        run: |
+          set -euo pipefail
+          exclude_args=()
+          if [ -f crates/lan-app/Cargo.toml ]; then
+            exclude_args+=(--exclude lan-app)
+          fi
+          cargo test --workspace "${exclude_args[@]}"
+          cargo clippy --workspace "${exclude_args[@]}" --all-targets -- -D warnings
+
+  # ---------------------------------------------------------------------------
+  # Android x86_64：仅 workflow_dispatch 且 target=android-x86 或 all 时执行。
+  # CNB 使用 x86_64 节点（Android NDK / build-tools 仅提供 linux-x86_64）。
+  # ---------------------------------------------------------------------------
+  dispatch-android-x86:
+    name: Dispatch Android x86 (CNB first)
+    if: ${{ github.event_name == 'workflow_dispatch' && (github.event.inputs.target == 'android-x86' || github.event.inputs.target == 'all') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    outputs:
+      executed_on: ${{ steps.dispatch.outputs.executed_on }}
+      cnb_sn: ${{ steps.dispatch.outputs.cnb_sn }}
+      cnb_status: ${{ steps.dispatch.outputs.cnb_status }}
+      fallback_reason: ${{ steps.dispatch.outputs.fallback_reason }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Dispatch with tiered fallback
+        id: dispatch
+        env:
+          CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
+          CNB_TRIGGER_ENABLED: ${{ vars.CNB_TRIGGER_ENABLED || 'false' }}
+          CNB_DEVPOOL_EVENT: api_trigger_build_devpool_android_x86
+          CNB_CIPOOL_EVENT: api_trigger_build_cipool_android_x86
+          CNB_TARGET_BRANCH: ${{ github.ref_name }}
+          CNB_TARGET_SHA: ${{ github.sha }}
+          CNB_EXPECTED_STAGES: '2'
+        run: bash .github/scripts/cnb-dispatch.sh
+
+  fallback-android-x86:
+    name: Fallback Android x86 (GitHub Actions)
+    needs: dispatch-android-x86
+    if: needs.dispatch-android-x86.outputs.executed_on == 'fallback_github'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Detect Phase 0 Android shell
+        id: phase0
+        run: |
+          set -euo pipefail
+          if [ -f crates/lan-app/Cargo.toml ]; then
+            echo "has_app=true" >> "$GITHUB_OUTPUT"
+            echo "crates/lan-app/Cargo.toml 已落地，执行 GitHub Actions Android 兜底构建。"
+          else
+            echo "has_app=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Phase 0::crates/lan-app 尚未落地，优雅跳过 Android 兜底构建。"
+          fi
+
+      - name: Install Zig 0.14.1
+        if: steps.phase0.outputs.has_app == 'true'
+        run: |
+          set -euo pipefail
+          zig_version=0.14.1
+          zig_dir="$RUNNER_TEMP/zig-linux-x86_64-$zig_version"
+          if [ ! -x "$zig_dir/zig" ]; then
+            archive="$RUNNER_TEMP/zig-linux-x86_64-$zig_version.tar.xz"
+            curl -fsSL --retry 3 -o "$archive" "https://ziglang.org/download/$zig_version/zig-linux-x86_64-$zig_version.tar.xz"
+            rm -rf "$zig_dir" "$RUNNER_TEMP/zig-extract"
+            mkdir -p "$RUNNER_TEMP/zig-extract"
+            tar -xJf "$archive" -C "$RUNNER_TEMP/zig-extract"
+            mv "$RUNNER_TEMP/zig-extract/zig-linux-x86_64-$zig_version" "$zig_dir"
+          fi
+          echo "$zig_dir" >> "$GITHUB_PATH"
+          "$zig_dir/zig" version
+
+      - name: Install Rust stable and cargo-makepad
+        if: steps.phase0.outputs.has_app == 'true'
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+          rustup target add aarch64-linux-android
+          cargo install --git https://github.com/makepad/makepad.git --rev 15cf31c3a0f67f762acf7c382b8322554b6415d3 cargo-makepad
+
+      - name: Build Android APK
+        if: steps.phase0.outputs.has_app == 'true'
+        env:
+          LAN_REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cargo makepad android --abi=aarch64 install-toolchain
+          cargo makepad android --abi=aarch64 --no-icon build -p lan-app --release
+
+      - name: Upload Android APK
+        if: steps.phase0.outputs.has_app == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lan-android-x86-cnb-fallback
+          path: target/android/makepad-android-apk/lan_app/apk/*.apk
+          compression-level: 0
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # iOS Unsigned IPA：明确保留在 GitHub Actions 的 macOS runner。
+  # CNB 只有 Linux 容器，不承载 Xcode / iphoneos SDK 构建。
+  # 仅 workflow_dispatch 且 target == 'all' 时执行；Phase 0 未落地时优雅跳过。
+  # ---------------------------------------------------------------------------
+  ios-ipa-macos:
+    name: iOS unsigned IPA (GitHub Actions macOS)
+    if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'all' }}
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Detect Phase 0 iOS shell
+        id: phase0
+        run: |
+          set -euo pipefail
+          has_app=false
+          if [ -f crates/lan-app/Cargo.toml ] && [ -f scripts/package-ios-ipa.sh ]; then has_app=true; fi
+          echo "has_app=$has_app" >> "$GITHUB_OUTPUT"
+          if [ "$has_app" = false ]; then
+            echo "::notice title=Phase 0::crates/lan-app 或 scripts/package-ios-ipa.sh 尚未落地，优雅跳过 iOS IPA 构建。"
+          fi
+
+      - name: Install Zig 0.14.1
+        if: steps.phase0.outputs.has_app == 'true'
+        run: |
+          set -euo pipefail
+          zig_version=0.14.1
+          case "$(uname -m)" in
+            arm64) zig_arch=aarch64 ;;
+            x86_64) zig_arch=x86_64 ;;
+            *) echo "::error title=Unsupported macOS architecture::$(uname -m)"; exit 1 ;;
+          esac
+          zig_dir="$RUNNER_TEMP/zig-macos-$zig_arch-$zig_version"
+          if [ ! -x "$zig_dir/zig" ]; then
+            archive="$RUNNER_TEMP/zig-macos-$zig_arch-$zig_version.tar.xz"
+            curl -fsSL --retry 3 -o "$archive" "https://ziglang.org/download/$zig_version/zig-macos-$zig_arch-$zig_version.tar.xz"
+            rm -rf "$zig_dir" "$RUNNER_TEMP/zig-extract"
+            mkdir -p "$RUNNER_TEMP/zig-extract"
+            tar -xJf "$archive" -C "$RUNNER_TEMP/zig-extract"
+            mv "$RUNNER_TEMP/zig-extract/zig-macos-$zig_arch-$zig_version" "$zig_dir"
+          fi
+          echo "$zig_dir" >> "$GITHUB_PATH"
+          "$zig_dir/zig" version
+
+      - name: Install Rust stable and cargo-makepad
+        if: steps.phase0.outputs.has_app == 'true'
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+          cargo install --git https://github.com/makepad/makepad.git --rev 15cf31c3a0f67f762acf7c382b8322554b6415d3 cargo-makepad
+
+      - name: Build and package unsigned iOS IPA
+        if: steps.phase0.outputs.has_app == 'true'
+        env:
+          LAN_REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          IPHONEOS_DEPLOYMENT_TARGET: '15.0'
+        run: |
+          set -euo pipefail
+          cargo makepad apple ios install-toolchain
+          cargo makepad apple ios --org=io.github.lan --app=mobile build -p lan-app --release
+          cargo build --target aarch64-apple-ios --release -p lan-app
+          bash scripts/package-ios-ipa.sh target/aarch64-apple-ios/release/lan-app crates/lan-app/ios/Info.plist lan-mobile-unsigned.ipa
+
+      - name: Upload unsigned IPA
+        if: steps.phase0.outputs.has_app == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lan-ios-unsigned-ipa
+          path: lan-mobile-unsigned.ipa
+          compression-level: 0
+          if-no-files-found: error
