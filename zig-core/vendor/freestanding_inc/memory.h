@@ -1,0 +1,6 @@
+#ifndef LAN_FREESTANDING_MEMORY_H
+#define LAN_FREESTANDING_MEMORY_H
+
+#include <string.h>
+
+#endif /* LAN_FREESTANDING_MEMORY_H */

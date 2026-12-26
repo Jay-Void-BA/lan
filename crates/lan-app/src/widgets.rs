@@ -388,11 +388,11 @@ script_mod! {
 
             title_label := Label {
                 width: Fill
-                height: 36
+                height: 44
                 margin: Inset { top: 6 left: 0 right: 0 bottom: 0 }
                 draw_text +: {
                     color: #xF3F5F8
-                    text_style: mod.themes.lan_font_regular { font_size: 13.0 line_spacing: 1.34 }
+                    text_style: mod.themes.lan_font_regular { font_size: 13.0 line_spacing: 1.26 }
                 }
                 text: ""
             }

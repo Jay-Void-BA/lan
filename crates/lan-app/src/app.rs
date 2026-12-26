@@ -1918,25 +1918,38 @@ impl App {
 
         let placeholder = self.ui.view(cx, ids!(story_bg_placeholder));
         let blur_ref = self.ui.image(cx, ids!(story_blur_bg));
+        let blur_scrim = self.ui.view(cx, ids!(story_blur_scrim));
         let main_ref = self.ui.image(cx, ids!(story_main_img));
+        let portrait_ref = self.ui.image(cx, ids!(story_portrait_img));
         if let Some(tex) = self.state.covers.get(&card.cover_url).cloned() {
             placeholder.set_visible(cx, false);
-            main_ref.set_visible(cx, true);
-            if let Some(mut img) = main_ref.borrow_mut() {
-                img.set_texture(Some(tex.main), 0);
-            }
-            if let Some(blur) = tex.blur {
-                blur_ref.set_visible(cx, true);
-                if let Some(mut img) = blur_ref.borrow_mut() {
-                    img.set_texture(Some(blur), 0);
+            if tex.is_portrait {
+                main_ref.set_visible(cx, false);
+                blur_ref.set_visible(cx, false);
+                blur_scrim.set_visible(cx, false);
+                portrait_ref.set_visible(cx, true);
+                if let Some(mut img) = portrait_ref.borrow_mut() {
+                    img.set_texture(Some(tex.main), 0);
                 }
             } else {
-                blur_ref.set_visible(cx, false);
+                portrait_ref.set_visible(cx, false);
+                main_ref.set_visible(cx, true);
+                if let Some(mut img) = main_ref.borrow_mut() {
+                    img.set_texture(Some(tex.main.clone()), 0);
+                }
+                let bg_tex = tex.blur.unwrap_or(tex.main);
+                blur_ref.set_visible(cx, true);
+                blur_scrim.set_visible(cx, true);
+                if let Some(mut img) = blur_ref.borrow_mut() {
+                    img.set_texture(Some(bg_tex), 0);
+                }
             }
         } else {
             placeholder.set_visible(cx, true);
             blur_ref.set_visible(cx, false);
+            blur_scrim.set_visible(cx, false);
             main_ref.set_visible(cx, false);
+            portrait_ref.set_visible(cx, false);
             if !card.cover_url.is_empty()
                 && !self.state.in_flight_covers.contains(&card.cover_url)
                 && !self.state.failed_covers.contains(&card.cover_url)
@@ -2351,7 +2364,7 @@ impl App {
             if let Some(w) = self.state.search.hot_words.get(i) {
                 self.ui
                     .label(cx, id)
-                    .set_text(cx, &truncate_display_width(&strip_middle_dots(&w.show_name), 18));
+                    .set_text(cx, &truncate_display_width(&strip_middle_dots(&w.show_name), 15));
             }
         }
     }

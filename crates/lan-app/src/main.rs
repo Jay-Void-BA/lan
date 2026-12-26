@@ -836,7 +836,22 @@ script_mod! {
                             visible: false
                         }
 
+                        story_blur_scrim := SolidView {
+                            width: Fill
+                            height: Fill
+                            show_bg: true
+                            draw_bg.color: #x000000B8
+                            visible: false
+                        }
+
                         story_main_img := Image {
+                            width: Fill
+                            height: Fill
+                            fit: ImageFit.Smallest
+                            visible: false
+                        }
+
+                        story_portrait_img := Image {
                             width: Fill
                             height: Fill
                             fit: ImageFit.Biggest

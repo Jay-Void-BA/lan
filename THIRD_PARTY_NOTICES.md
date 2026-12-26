@@ -14,3 +14,9 @@ This project (岚 / Lan) incorporates design references, protocol knowledge, or 
 - **Source**: https://github.com/makepad/makepad
 - **Pinned Commit**: `15cf31c3a0f67f762acf7c382b8322554b6415d3`
 - **License**: MIT OR Apache-2.0
+
+## Brotli (C Decoder)
+
+- **Project**: `google/brotli` (vendored pure-C decoder subset in `zig-core/vendor/brotli-dec/`)
+- **Source**: https://github.com/google/brotli (v1.1.0)
+- **License**: MIT License (full text in `zig-core/vendor/brotli-dec/LICENSE`)

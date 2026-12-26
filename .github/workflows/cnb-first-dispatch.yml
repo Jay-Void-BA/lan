@@ -433,6 +433,8 @@ jobs:
           LAN_REPO_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
           set -euo pipefail
+          mkdir -p "${CARGO_HOME:-$HOME/.cargo}"
+          printf '[env]\nRUSTC_BOOTSTRAP = "1"\n' > "${CARGO_HOME:-$HOME/.cargo}/config.toml"
           export RUSTC_BOOTSTRAP=1
           if [ ! -f Cargo.lock ]; then cargo generate-lockfile; fi
           cargo makepad android --abi=aarch64 install-toolchain

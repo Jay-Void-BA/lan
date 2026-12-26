@@ -499,3 +499,29 @@ fn live_codec_roundtrip_zlib_batch_limits_and_corrupt_sibling() {
     assert_eq!(mixed_decoded.len(), 1);
     assert_eq!(mixed_decoded[0].body, b"ok");
 }
+
+#[test]
+fn live_codec_decodes_brotli_proto_ver_3_batch() {
+    let mut batch = Vec::new();
+    batch.extend_from_slice(
+        &LivePacketCodec::encode(0, 5, 11, br#"{"cmd":"DANMU_MSG","br":1}"#).expect("p1"),
+    );
+    batch.extend_from_slice(
+        &LivePacketCodec::encode(0, 5, 12, br#"{"cmd":"INTERACT_WORD","br":2}"#).expect("p2"),
+    );
+
+    // Valid RFC 7932 Section 9.2 uncompressed Brotli stream.
+    let mlen_m1 = (batch.len() - 1) as u16;
+    let mut br = Vec::with_capacity(4 + batch.len());
+    br.push(((mlen_m1 & 0x0F) << 4) as u8);
+    br.push(((mlen_m1 >> 4) & 0xFF) as u8);
+    br.push((((mlen_m1 >> 12) & 0x0F) | 0x10) as u8);
+    br.extend_from_slice(&batch);
+    br.push(0x03);
+
+    let frame = LivePacketCodec::encode(3, 5, 99, &br).expect("encode brotli");
+    let decoded = LivePacketCodec::decode(&frame).expect("decode brotli proto_ver=3");
+    assert_eq!(decoded.len(), 2);
+    assert_eq!(decoded[0].body, br#"{"cmd":"DANMU_MSG","br":1}"#);
+    assert_eq!(decoded[1].body, br#"{"cmd":"INTERACT_WORD","br":2}"#);
+}

@@ -537,3 +537,48 @@ test "live codec skips corrupt sibling packets while preserving valid siblings" 
     try std.testing.expectEqualStrings("{\"ok\":1}", list.packets.?[0].body_ptr.?[0..list.packets.?[0].body_len]);
     try std.testing.expectEqualStrings("{\"ok\":2}", list.packets.?[1].body_ptr.?[0..list.packets.?[1].body_len]);
 }
+
+/// Builds a valid RFC 7932 Section 9.2 uncompressed Brotli stream for unit testing.
+fn testBrotliUncompressed(allocator: std.mem.Allocator, raw: []const u8) ![]u8 {
+    std.debug.assert(raw.len > 0 and raw.len <= 65536);
+    var out = std.ArrayList(u8).init(allocator);
+    errdefer out.deinit();
+
+    const mlen_m1: u16 = @intCast(raw.len - 1);
+    // WBITS=0 (1b), ISLAST=0 (1b), MNIBBLES=00 (2b), MLEN-1 (16b), ISUNCOMPRESSED=1 (1b), pad 000 (3b).
+    const b0: u8 = @intCast((mlen_m1 & 0x0F) << 4);
+    const b1: u8 = @intCast((mlen_m1 >> 4) & 0xFF);
+    const b2: u8 = @intCast(((mlen_m1 >> 12) & 0x0F) | 0x10);
+    try out.appendSlice(&[_]u8{ b0, b1, b2 });
+    try out.appendSlice(raw);
+    // Final empty meta-block: ISLAST=1, ISLASTEMPTY=1, 6 zero bits.
+    try out.append(0x03);
+    return out.toOwnedSlice();
+}
+
+test "live codec decodes brotli proto_ver=3 multi-packet batch" {
+    try std.testing.expect(build_options.has_brotli);
+
+    var inner = std.ArrayList(u8).init(std.testing.allocator);
+    defer inner.deinit();
+
+    var tmp: [128]u8 = undefined;
+    const n1 = try encode(0, 5, 11, "{\"cmd\":\"DANMU_MSG\",\"v\":1}", &tmp);
+    try inner.appendSlice(tmp[0..n1]);
+    const n2 = try encode(0, 5, 12, "{\"cmd\":\"SEND_GIFT\",\"v\":2}", &tmp);
+    try inner.appendSlice(tmp[0..n2]);
+
+    const br = try testBrotliUncompressed(std.testing.allocator, inner.items);
+    defer std.testing.allocator.free(br);
+
+    const frame_buf = try std.testing.allocator.alloc(u8, HEADER_LEN + br.len);
+    defer std.testing.allocator.free(frame_buf);
+    const fn_len = try encode(3, 5, 99, br, frame_buf);
+
+    var list = try decode(std.testing.allocator, frame_buf[0..fn_len]);
+    defer freePacketList(&list);
+
+    try std.testing.expectEqual(@as(usize, 2), list.count);
+    try std.testing.expectEqualStrings("{\"cmd\":\"DANMU_MSG\",\"v\":1}", list.packets.?[0].body_ptr.?[0..list.packets.?[0].body_len]);
+    try std.testing.expectEqualStrings("{\"cmd\":\"SEND_GIFT\",\"v\":2}", list.packets.?[1].body_ptr.?[0..list.packets.?[1].body_len]);
+}

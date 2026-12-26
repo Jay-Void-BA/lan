@@ -463,11 +463,16 @@
             cargo makepad android --abi=aarch64 install-toolchain
 
             echo "== 生成 Cargo.lock（cargo-makepad pkgid 前置要求）并构建 Android APK =="
+            mkdir -p "$CARGO_HOME"
+            printf '[env]\nRUSTC_BOOTSTRAP = "1"\n' > "$CARGO_HOME/config.toml"
             export RUSTC_BOOTSTRAP=1
             if [ ! -f Cargo.lock ]; then cargo generate-lockfile; fi
             cargo makepad android --abi=aarch64 --no-icon build -p lan-app --release
 
-            APK_DIR="$CARGO_TARGET_DIR/android/makepad-android-apk/lan_app/apk"
+            APK_DIR="$CARGO_TARGET_DIR/makepad-android-apk/lan_app/apk"
+            if [ ! -d "$APK_DIR" ]; then
+              APK_DIR="$CARGO_TARGET_DIR/android/makepad-android-apk/lan_app/apk"
+            fi
             if ! ls "$APK_DIR"/*.apk >/dev/null 2>&1; then
               echo "错误：未找到 Android APK 产物：$APK_DIR/*.apk" >&2
               exit 1
@@ -590,11 +595,16 @@
             cargo makepad android --abi=aarch64 install-toolchain
 
             echo "== 生成 Cargo.lock（cargo-makepad pkgid 前置要求）并构建 Android APK =="
+            mkdir -p "$CARGO_HOME"
+            printf '[env]\nRUSTC_BOOTSTRAP = "1"\n' > "$CARGO_HOME/config.toml"
             export RUSTC_BOOTSTRAP=1
             if [ ! -f Cargo.lock ]; then cargo generate-lockfile; fi
             cargo makepad android --abi=aarch64 --no-icon build -p lan-app --release
 
-            APK_DIR="$CARGO_TARGET_DIR/android/makepad-android-apk/lan_app/apk"
+            APK_DIR="$CARGO_TARGET_DIR/makepad-android-apk/lan_app/apk"
+            if [ ! -d "$APK_DIR" ]; then
+              APK_DIR="$CARGO_TARGET_DIR/android/makepad-android-apk/lan_app/apk"
+            fi
             if ! ls "$APK_DIR"/*.apk >/dev/null 2>&1; then
               echo "错误：未找到 Android APK 产物：$APK_DIR/*.apk" >&2
               exit 1
@@ -887,11 +897,16 @@
             cargo makepad android --abi=aarch64 install-toolchain
 
             echo "== 生成 Cargo.lock（cargo-makepad pkgid 前置要求）并构建 Android APK =="
+            mkdir -p "$CARGO_HOME"
+            printf '[env]\nRUSTC_BOOTSTRAP = "1"\n' > "$CARGO_HOME/config.toml"
             export RUSTC_BOOTSTRAP=1
             if [ ! -f Cargo.lock ]; then cargo generate-lockfile; fi
             cargo makepad android --abi=aarch64 --no-icon build -p lan-app --release
 
-            APK_DIR="$CARGO_TARGET_DIR/android/makepad-android-apk/lan_app/apk"
+            APK_DIR="$CARGO_TARGET_DIR/makepad-android-apk/lan_app/apk"
+            if [ ! -d "$APK_DIR" ]; then
+              APK_DIR="$CARGO_TARGET_DIR/android/makepad-android-apk/lan_app/apk"
+            fi
             if ! ls "$APK_DIR"/*.apk >/dev/null 2>&1; then
               echo "错误：未找到 Android APK 产物：$APK_DIR/*.apk" >&2
               exit 1
