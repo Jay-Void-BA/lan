@@ -139,9 +139,9 @@
               ln -sf "$LLVM_NM" /tmp/build/bin/llvm-nm
               export PATH="/tmp/build/bin:$PATH"
 
-              echo "== SDK-free 交叉编译检查（aarch64-linux-android / aarch64-apple-ios / aarch64-apple-ios-sim）=="
+              echo "== SDK-free 交叉编译检查（aarch64-linux-android / aarch64-ios / aarch64-ios-simulator）=="
               ALLOWED_SYMBOLS='^(__.*|(memcpy|memmove|memset|memcmp|malloc|calloc|realloc|free|abort|exit|_exit|printf|fprintf|snprintf|sprintf|vprintf|vsnprintf|puts|putchar|strlen|strcmp|strncmp|strcpy|strncpy|strcat|strncat|strchr|strrchr|strstr|strtol|strtoul|strtod|qsort|bsearch|getenv|clock|time|rand|srand|pow|sqrt|floor|ceil|fmod|sin|cos|tan|log|exp|pthread_[a-z_]+|sysconf|mmap|munmap|mprotect|open|close|read|write|lseek|fstat|stat|getpid|raise|longjmp|setjmp|dlopen|dlsym|dlclose))$'
-              for target in aarch64-linux-android aarch64-apple-ios aarch64-apple-ios-sim; do
+              for target in aarch64-linux-android aarch64-ios aarch64-ios-simulator; do
                 echo "-- 交叉编译 target: $target"
                 OUT_DIR=/tmp/build/zig-out/$target
                 rm -rf "$OUT_DIR"
@@ -309,9 +309,9 @@
               ln -sf "$LLVM_NM" /tmp/build/bin/llvm-nm
               export PATH="/tmp/build/bin:$PATH"
 
-              echo "== SDK-free 交叉编译检查（aarch64-linux-android / aarch64-apple-ios / aarch64-apple-ios-sim）=="
+              echo "== SDK-free 交叉编译检查（aarch64-linux-android / aarch64-ios / aarch64-ios-simulator）=="
               ALLOWED_SYMBOLS='^(__.*|(memcpy|memmove|memset|memcmp|malloc|calloc|realloc|free|abort|exit|_exit|printf|fprintf|snprintf|sprintf|vprintf|vsnprintf|puts|putchar|strlen|strcmp|strncmp|strcpy|strncpy|strcat|strncat|strchr|strrchr|strstr|strtol|strtoul|strtod|qsort|bsearch|getenv|clock|time|rand|srand|pow|sqrt|floor|ceil|fmod|sin|cos|tan|log|exp|pthread_[a-z_]+|sysconf|mmap|munmap|mprotect|open|close|read|write|lseek|fstat|stat|getpid|raise|longjmp|setjmp|dlopen|dlsym|dlclose))$'
-              for target in aarch64-linux-android aarch64-apple-ios aarch64-apple-ios-sim; do
+              for target in aarch64-linux-android aarch64-ios aarch64-ios-simulator; do
                 echo "-- 交叉编译 target: $target"
                 OUT_DIR=/tmp/build/zig-out/$target
                 rm -rf "$OUT_DIR"
@@ -733,9 +733,9 @@
               ln -sf "$LLVM_NM" /tmp/build/bin/llvm-nm
               export PATH="/tmp/build/bin:$PATH"
 
-              echo "== SDK-free 交叉编译检查（aarch64-linux-android / aarch64-apple-ios / aarch64-apple-ios-sim）=="
+              echo "== SDK-free 交叉编译检查（aarch64-linux-android / aarch64-ios / aarch64-ios-simulator）=="
               ALLOWED_SYMBOLS='^(__.*|(memcpy|memmove|memset|memcmp|malloc|calloc|realloc|free|abort|exit|_exit|printf|fprintf|snprintf|sprintf|vprintf|vsnprintf|puts|putchar|strlen|strcmp|strncmp|strcpy|strncpy|strcat|strncat|strchr|strrchr|strstr|strtol|strtoul|strtod|qsort|bsearch|getenv|clock|time|rand|srand|pow|sqrt|floor|ceil|fmod|sin|cos|tan|log|exp|pthread_[a-z_]+|sysconf|mmap|munmap|mprotect|open|close|read|write|lseek|fstat|stat|getpid|raise|longjmp|setjmp|dlopen|dlsym|dlclose))$'
-              for target in aarch64-linux-android aarch64-apple-ios aarch64-apple-ios-sim; do
+              for target in aarch64-linux-android aarch64-ios aarch64-ios-simulator; do
                 echo "-- 交叉编译 target: $target"
                 OUT_DIR=/tmp/build/zig-out/$target
                 rm -rf "$OUT_DIR"

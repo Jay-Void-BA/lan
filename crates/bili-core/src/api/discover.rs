@@ -239,7 +239,7 @@ pub fn generate_downsampled_blur_rgba(
         box_blur_pass(&scratch, &mut buf, dst_w, dst_h, false);
     }
 
-    for px in buf.chunks_exact_mut(4) {
+    for px in buf.as_chunks_mut::<4>().0 {
         px[0] = (f32::from(px[0]) * 0.55) as u8;
         px[1] = (f32::from(px[1]) * 0.55) as u8;
         px[2] = (f32::from(px[2]) * 0.55) as u8;
@@ -249,7 +249,9 @@ pub fn generate_downsampled_blur_rgba(
 }
 
 pub fn rgba_to_bgra_u32(rgba: &[u8]) -> Vec<u32> {
-    rgba.chunks_exact(4)
+    rgba.as_chunks::<4>()
+        .0
+        .iter()
         .map(|px| {
             let r = u32::from(px[0]);
             let g = u32::from(px[1]);

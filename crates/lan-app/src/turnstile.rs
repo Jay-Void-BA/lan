@@ -60,8 +60,6 @@ script_mod! {
 
 #[derive(Script, ScriptHook, Widget)]
 pub struct TurnstileView {
-    #[uid]
-    uid: WidgetUid,
     #[source]
     source: ScriptObjectRef,
     #[deref]

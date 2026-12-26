@@ -9,8 +9,8 @@ use makepad_widgets::*;
 
 use crate::bridge::{CoreBridge, CoreCommand, CoreEvent};
 use crate::state::{
-    compute_cover_height, AppPage, AppState, CachedCoverTextures, LibrarySegment, PreviewConfig,
-    UiIntent, CHANNELS,
+    compute_cover_height, parse_preview_window_size, AppPage, AppState, CachedCoverTextures,
+    LibrarySegment, PreviewConfig, UiIntent, CHANNELS,
 };
 use crate::turnstile::TurnstileView;
 use crate::App;
@@ -40,6 +40,15 @@ impl App {
         self.bridge = Some(bridge);
 
         let preview = PreviewConfig::from_env();
+        let (win_w, win_h) = parse_preview_window_size();
+        if (win_w - 390.0).abs() > 0.5 || (win_h - 844.0).abs() > 0.5 {
+            let mut win = self.ui.widget(cx, ids!(main_window));
+            script_apply_eval!(cx, win, {
+                window +: { inner_size: vec2(#(win_w), #(win_h)) }
+            });
+            self.state.viewport_width = win_w;
+            self.state.card_cover_height = compute_cover_height(win_w);
+        }
         self.state.theme = preview.theme;
         self.state.active_channel = preview.channel;
         self.state.simulate_safe_area = preview.simulate_safe_area;
@@ -247,7 +256,7 @@ impl App {
                 self.bounce_next_frame = cx.new_next_frame();
             }
             let offset = self.state.pivot_bounce_offset;
-            let pivot_row = self.ui.view(cx, ids!(pivot_scroll_row));
+            let mut pivot_row = self.ui.view(cx, ids!(pivot_scroll_row));
             script_apply_eval!(cx, pivot_row, {
                 margin: { left: #(offset) }
             });
@@ -388,7 +397,7 @@ impl App {
                         let damped = sign * (dx.abs().powf(0.68) * 2.2).min(30.0);
                         self.state.pivot_bounce_offset = damped;
                         self.state.pivot_bounce_target = damped;
-                        let pivot_row = self.ui.view(cx, ids!(pivot_scroll_row));
+                        let mut pivot_row = self.ui.view(cx, ids!(pivot_scroll_row));
                         script_apply_eval!(cx, pivot_row, {
                             margin: { left: #(damped) }
                         });
@@ -504,10 +513,10 @@ impl App {
     fn apply_safe_areas(&mut self, cx: &mut Cx) {
         let top = self.state.safe_top;
         let bottom = self.state.safe_bottom;
-        let safe_top = self.ui.view(cx, ids!(safe_top_spacer));
-        let safe_bottom = self.ui.view(cx, ids!(safe_bottom_spacer));
-        let settings_safe_top = self.ui.view(cx, ids!(settings_safe_top));
-        let settings_safe_bottom = self.ui.view(cx, ids!(settings_safe_bottom));
+        let mut safe_top = self.ui.view(cx, ids!(safe_top_spacer));
+        let mut safe_bottom = self.ui.view(cx, ids!(safe_bottom_spacer));
+        let mut settings_safe_top = self.ui.view(cx, ids!(settings_safe_top));
+        let mut settings_safe_bottom = self.ui.view(cx, ids!(settings_safe_bottom));
         script_apply_eval!(cx, safe_top, { height: #(top) });
         script_apply_eval!(cx, safe_bottom, { height: #(bottom) });
         script_apply_eval!(cx, settings_safe_top, { height: #(top) });
@@ -613,7 +622,7 @@ impl App {
             } else {
                 pal.on_surface_variant
             };
-            let lbl = self.ui.label(cx, lbl_id);
+            let mut lbl = self.ui.label(cx, lbl_id);
             script_apply_eval!(cx, lbl, { draw_text +: { color: #(color) } });
             self.ui.view(cx, on_d).set_visible(cx, is_dark && is_on);
             self.ui.view(cx, off_d).set_visible(cx, is_dark && !is_on);
@@ -667,21 +676,21 @@ impl App {
                     w: 0.0,
                 }
             };
-            let lbl = self.ui.label(cx, lbl_id);
+            let mut lbl = self.ui.label(cx, lbl_id);
             script_apply_eval!(cx, lbl, {
                 draw_text +: {
                     color: #(color)
                     text_style +: { font_size: #(size) }
                 }
             });
-            let bar = self.ui.view(cx, bar_id);
+            let mut bar = self.ui.view(cx, bar_id);
             script_apply_eval!(cx, bar, {
                 draw_bg +: { color: #(bar_color) }
             });
         }
 
         // Clipped peek hint on the right edge (no ellipsis).
-        let peek_lbl = self.ui.label(cx, ids!(pivot_peek_label));
+        let mut peek_lbl = self.ui.label(cx, ids!(pivot_peek_label));
         script_apply_eval!(cx, peek_lbl, {
             draw_text +: { color: #(pal.outline) }
         });
@@ -719,11 +728,11 @@ impl App {
             } else {
                 pal.on_surface_variant
             };
-            let pill = self.ui.view(cx, pill_id);
+            let mut pill = self.ui.view(cx, pill_id);
             script_apply_eval!(cx, pill, {
                 draw_bg +: { color: #(bg) border_color: #(border) }
             });
-            let lbl = self.ui.label(cx, lbl_id);
+            let mut lbl = self.ui.label(cx, lbl_id);
             script_apply_eval!(cx, lbl, {
                 draw_text +: { color: #(text_color) }
             });
@@ -774,7 +783,7 @@ impl App {
             ids!(settings_safe_bottom),
             ids!(settings_top_bar),
         ] {
-            let v = self.ui.view(cx, id);
+            let mut v = self.ui.view(cx, id);
             script_apply_eval!(cx, v, { draw_bg +: { color: #(pal.surface) } });
         }
 
@@ -786,7 +795,7 @@ impl App {
             ids!(bottom_nav_divider),
             ids!(settings_divider),
         ] {
-            let v = self.ui.view(cx, id);
+            let mut v = self.ui.view(cx, id);
             script_apply_eval!(cx, v, { draw_bg +: { color: #(pal.outline_variant) } });
         }
 
@@ -806,7 +815,7 @@ impl App {
             ids!(settings_about_card),
             ids!(toast_card),
         ] {
-            let v = self.ui.view(cx, id);
+            let mut v = self.ui.view(cx, id);
             script_apply_eval!(cx, v, {
                 draw_bg +: {
                     color: #(pal.surface_container)
@@ -815,7 +824,7 @@ impl App {
             });
         }
 
-        let avatar = self.ui.view(cx, ids!(profile_avatar));
+        let mut avatar = self.ui.view(cx, ids!(profile_avatar));
         script_apply_eval!(cx, avatar, {
             draw_bg +: {
                 color: #(pal.surface_container_highest)
@@ -823,7 +832,7 @@ impl App {
             }
         });
 
-        let story_close = self.ui.view(cx, ids!(story_close_btn));
+        let mut story_close = self.ui.view(cx, ids!(story_close_btn));
         script_apply_eval!(cx, story_close, {
             draw_bg +: {
                 color: #(pal.surface_container_high)
@@ -831,11 +840,11 @@ impl App {
             }
         });
 
-        let dyn_cta = self.ui.view(cx, ids!(dynamic_back_discover_btn));
+        let mut dyn_cta = self.ui.view(cx, ids!(dynamic_back_discover_btn));
         script_apply_eval!(cx, dyn_cta, {
             draw_bg +: { color: #(pal.primary) }
         });
-        let dyn_cta_lbl = self.ui.label(cx, ids!(dynamic_back_discover_label));
+        let mut dyn_cta_lbl = self.ui.label(cx, ids!(dynamic_back_discover_label));
         script_apply_eval!(cx, dyn_cta_lbl, {
             draw_text +: { color: #(pal.on_primary) }
         });
@@ -863,7 +872,7 @@ impl App {
             ids!(about_repo_value),
             ids!(toast_label),
         ] {
-            let l = self.ui.label(cx, id);
+            let mut l = self.ui.label(cx, id);
             script_apply_eval!(cx, l, { draw_text +: { color: #(pal.on_surface) } });
         }
 
@@ -883,7 +892,7 @@ impl App {
             ids!(about_repo_key),
             ids!(about_license_note),
         ] {
-            let l = self.ui.label(cx, id);
+            let mut l = self.ui.label(cx, id);
             script_apply_eval!(cx, l, {
                 draw_text +: { color: #(pal.on_surface_variant) }
             });
@@ -895,7 +904,7 @@ impl App {
             ids!(motion_value_label),
             ids!(profile_zig_status),
         ] {
-            let l = self.ui.label(cx, id);
+            let mut l = self.ui.label(cx, id);
             let col = if id == ids!(profile_zig_status) && !self.state.zig_ok {
                 pal.error
             } else {

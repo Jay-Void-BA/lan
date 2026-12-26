@@ -245,7 +245,7 @@ jobs:
         if: steps.phase0.outputs.has_zig == 'true'
         run: |
           set -euo pipefail
-          for target in aarch64-linux-android aarch64-apple-ios aarch64-apple-ios-sim; do
+          for target in aarch64-linux-android aarch64-ios aarch64-ios-simulator; do
             out="$RUNNER_TEMP/zig-cross/$target"
             rm -rf "$out"
             (cd zig-core && zig build -Doptimize=ReleaseSafe -Dtarget="$target" --prefix "$out")

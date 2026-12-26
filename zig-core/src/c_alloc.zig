@@ -1,7 +1,7 @@
 const std = @import("std");
 
-extern "c" fn malloc(size: usize) ?*anyopaque;
-extern "c" fn free(ptr: ?*anyopaque) void;
+extern fn malloc(size: usize) callconv(.c) ?*anyopaque;
+extern fn free(ptr: ?*anyopaque) callconv(.c) void;
 
 comptime {
     if (@sizeOf(usize) % @alignOf(usize) != 0) {

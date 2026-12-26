@@ -13,23 +13,20 @@ mod turnstile;
 mod widgets;
 
 use crate::bridge::CoreBridge;
-use crate::state::{parse_preview_window_size, AppPage, AppState};
+use crate::state::{AppPage, AppState};
 
 app_main!(App, font_set: International);
 
-pub fn script_mod(vm: &mut ScriptVm) -> ScriptValue {
-    let (win_w, win_h) = parse_preview_window_size();
+script_mod! {
+    use mod.prelude.widgets.*
+    use mod.widgets.*
 
-    script_mod! {
-        use mod.prelude.widgets.*
-        use mod.widgets.*
-
-        let App = #(App::script_component(vm)) {
-            ui: Root {
-                main_window := Window {
-                    show_caption_bar: false
-                    window.inner_size: vec2(#(win_w), #(win_h))
-                    pass.clear_color: #x000000
+    startup() do #(App::script_component(vm)) {
+        ui: Root {
+            main_window := Window {
+                show_caption_bar: false
+                window.inner_size: vec2(390, 844)
+                pass.clear_color: #x000000
 
                     body +: {
                         flow: Overlay
@@ -1337,8 +1334,6 @@ pub fn script_mod(vm: &mut ScriptVm) -> ScriptValue {
                 }
             }
         }
-        App
-    }
 }
 
 #[derive(Script, ScriptHook)]
@@ -1362,14 +1357,12 @@ impl MatchEvent for App {
         self.handle_signals(cx);
     }
 
-    fn handle_window_geom_change(&mut self, cx: &mut Cx, ev: &WindowGeomChangeEvent) {
-        self.handle_geom_change(cx, ev);
-    }
-
-    fn handle_back_pressed(&mut self, cx: &mut Cx) {
+    fn handle_back_pressed(&mut self, cx: &mut Cx) -> bool {
         if self.state.active_page == AppPage::Settings {
             self.close_settings(cx);
+            return true;
         }
+        false
     }
 }
 
@@ -1383,6 +1376,9 @@ impl AppMain for App {
     }
 
     fn handle_event(&mut self, cx: &mut Cx, event: &Event) {
+        if let Event::WindowGeomChange(ev) = event {
+            self.handle_geom_change(cx, ev);
+        }
         self.match_event(cx, event);
         self.handle_pivot_bounce_frame(cx, event);
         self.handle_ui_hits(cx, event);

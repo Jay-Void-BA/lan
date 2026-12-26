@@ -9,6 +9,7 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
         .pic = true,
+        .stack_check = false,
     });
 
     const lib = b.addStaticLibrary(.{

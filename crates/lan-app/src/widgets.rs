@@ -459,8 +459,6 @@ enum DragAxis {
 
 #[derive(Script, ScriptHook, Widget)]
 pub struct FeedList {
-    #[uid]
-    uid: WidgetUid,
     #[source]
     source: ScriptObjectRef,
     #[deref]
@@ -495,28 +493,28 @@ impl FeedList {
         content.set_visible(cx, true);
 
         if height_changed {
-            let cover_box = content.view(cx, ids!(cover_box));
+            let mut cover_box = content.view(cx, ids!(cover_box));
             script_apply_eval!(cx, cover_box, { height: #(cover_h) });
         }
 
         if apply_theme {
-            let placeholder = content.view(cx, ids!(cover_placeholder));
+            let mut placeholder = content.view(cx, ids!(cover_placeholder));
             script_apply_eval!(cx, placeholder, {
                 draw_bg +: { color: #(pal.surface_container) }
             });
-            let mask = content.view(cx, ids!(corner_mask));
+            let mut mask = content.view(cx, ids!(corner_mask));
             script_apply_eval!(cx, mask, {
                 draw_bg +: { color: #(pal.surface) }
             });
-            let title_lbl = content.label(cx, ids!(title_label));
+            let mut title_lbl = content.label(cx, ids!(title_label));
             script_apply_eval!(cx, title_lbl, {
                 draw_text +: { color: #(pal.on_surface) }
             });
-            let up_lbl = content.label(cx, ids!(up_label));
+            let mut up_lbl = content.label(cx, ids!(up_label));
             script_apply_eval!(cx, up_lbl, {
                 draw_text +: { color: #(pal.on_surface_variant) }
             });
-            let count_lbl = content.label(cx, ids!(count_label));
+            let mut count_lbl = content.label(cx, ids!(count_label));
             script_apply_eval!(cx, count_lbl, {
                 draw_text +: { color: #(pal.on_surface_variant) }
             });
@@ -543,7 +541,7 @@ impl FeedList {
             .label(cx, ids!(play_label))
             .set_text(cx, &metric_text);
 
-        let dur_badge = content.view(cx, ids!(dur_badge));
+        let mut dur_badge = content.view(cx, ids!(dur_badge));
         let dur_text = if card.is_live {
             script_apply_eval!(cx, dur_badge, {
                 draw_bg +: { color: #(pal.badge_live) }
@@ -618,9 +616,9 @@ impl FeedList {
         height_changed: bool,
     ) {
         let pal = theme.palette();
-        let sk_cover = card_widget.view(cx, ids!(sk_cover));
-        let sk_line1 = card_widget.view(cx, ids!(sk_line1));
-        let sk_line2 = card_widget.view(cx, ids!(sk_line2));
+        let mut sk_cover = card_widget.view(cx, ids!(sk_cover));
+        let mut sk_line1 = card_widget.view(cx, ids!(sk_line1));
+        let mut sk_line2 = card_widget.view(cx, ids!(sk_line2));
         if height_changed {
             script_apply_eval!(cx, sk_cover, { height: #(cover_h) });
         }
@@ -791,10 +789,10 @@ impl Widget for FeedList {
                 while let Some(item_id) = list.next_visible_item(cx) {
                     if has_error && item_id == 0 {
                         let item = list.item(cx, item_id, id!(ErrorBar));
-                        let err_box = item.view(cx, ids!(error_box));
-                        let err_lbl = item.label(cx, ids!(error_label));
-                        let retry_btn = item.view(cx, ids!(retry_btn));
-                        let retry_lbl = item.label(cx, ids!(retry_label));
+                        let mut err_box = item.view(cx, ids!(error_box));
+                        let mut err_lbl = item.label(cx, ids!(error_label));
+                        let mut retry_btn = item.view(cx, ids!(retry_btn));
+                        let mut retry_lbl = item.label(cx, ids!(retry_label));
                         script_apply_eval!(cx, err_box, {
                             draw_bg +: {
                                 color: #(pal.surface_container)
