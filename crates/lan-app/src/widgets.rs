@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use bili_core::api::discover::{format_count_cn, format_duration, FeedCard};
 use makepad_widgets::image_cache::ImageCacheImpl;
+use makepad_widgets::makepad_platform::event::TouchState;
 use makepad_widgets::*;
 
 use crate::state::{truncate_display_width, wrap_title_two_lines, AppState, UiIntent};
