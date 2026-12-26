@@ -2364,7 +2364,7 @@ impl App {
             if let Some(w) = self.state.search.hot_words.get(i) {
                 self.ui
                     .label(cx, id)
-                    .set_text(cx, &truncate_display_width(&strip_middle_dots(&w.show_name), 15));
+                    .set_text(cx, &truncate_display_width(&strip_middle_dots(&w.show_name), 13));
             }
         }
     }

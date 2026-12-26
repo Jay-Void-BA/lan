@@ -386,15 +386,22 @@ script_mod! {
                 }
             }
 
-            title_label := Label {
+            title_wrap := View {
                 width: Fill
-                height: 44
+                height: 38
+                flow: Down
+                clip_y: true
                 margin: Inset { top: 6 left: 0 right: 0 bottom: 0 }
-                draw_text +: {
-                    color: #xF3F5F8
-                    text_style: mod.themes.lan_font_regular { font_size: 13.0 line_spacing: 1.26 }
+
+                title_label := Label {
+                    width: Fill
+                    height: Fit
+                    draw_text +: {
+                        color: #xF3F5F8
+                        text_style: mod.themes.lan_font_regular { font_size: 13.0 line_spacing: 1.26 }
+                    }
+                    text: ""
                 }
-                text: ""
             }
 
             up_label := Label {

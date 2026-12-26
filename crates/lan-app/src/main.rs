@@ -844,11 +844,17 @@ script_mod! {
                             visible: false
                         }
 
-                        story_main_img := Image {
+                        story_main_center := View {
                             width: Fill
                             height: Fill
-                            fit: ImageFit.Smallest
-                            visible: false
+                            align: Align { x: 0.5 y: 0.5 }
+
+                            story_main_img := Image {
+                                width: Fill
+                                height: 220
+                                fit: ImageFit.Biggest
+                                visible: false
+                            }
                         }
 
                         story_portrait_img := Image {
