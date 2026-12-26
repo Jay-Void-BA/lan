@@ -1,0 +1,22 @@
+[package]
+name = "bili-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+reqwest.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+md-5.workspace = true
+hmac.workspace = true
+sha2.workspace = true
+hex.workspace = true
+url.workspace = true
+uuid.workspace = true
+image.workspace = true
+
+[dev-dependencies]
+wiremock.workspace = true

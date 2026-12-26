@@ -215,14 +215,14 @@ jobs:
         run: |
           set -euo pipefail
           zig_version=0.14.1
-          zig_dir="$RUNNER_TEMP/zig-linux-x86_64-$zig_version"
+          zig_dir="$RUNNER_TEMP/zig-x86_64-linux-$zig_version"
           if [ ! -x "$zig_dir/zig" ]; then
-            archive="$RUNNER_TEMP/zig-linux-x86_64-$zig_version.tar.xz"
-            curl -fsSL --retry 3 -o "$archive" "https://ziglang.org/download/$zig_version/zig-linux-x86_64-$zig_version.tar.xz"
+            archive="$RUNNER_TEMP/zig-x86_64-linux-$zig_version.tar.xz"
+            curl -fsSL --retry 3 -o "$archive" "https://ziglang.org/download/$zig_version/zig-x86_64-linux-$zig_version.tar.xz"
             rm -rf "$zig_dir" "$RUNNER_TEMP/zig-extract"
             mkdir -p "$RUNNER_TEMP/zig-extract"
             tar -xJf "$archive" -C "$RUNNER_TEMP/zig-extract"
-            mv "$RUNNER_TEMP/zig-extract/zig-linux-x86_64-$zig_version" "$zig_dir"
+            mv "$RUNNER_TEMP/zig-extract/zig-x86_64-linux-$zig_version" "$zig_dir"
           fi
           echo "$zig_dir" >> "$GITHUB_PATH"
           "$zig_dir/zig" version
@@ -406,14 +406,14 @@ jobs:
         run: |
           set -euo pipefail
           zig_version=0.14.1
-          zig_dir="$RUNNER_TEMP/zig-linux-x86_64-$zig_version"
+          zig_dir="$RUNNER_TEMP/zig-x86_64-linux-$zig_version"
           if [ ! -x "$zig_dir/zig" ]; then
-            archive="$RUNNER_TEMP/zig-linux-x86_64-$zig_version.tar.xz"
-            curl -fsSL --retry 3 -o "$archive" "https://ziglang.org/download/$zig_version/zig-linux-x86_64-$zig_version.tar.xz"
+            archive="$RUNNER_TEMP/zig-x86_64-linux-$zig_version.tar.xz"
+            curl -fsSL --retry 3 -o "$archive" "https://ziglang.org/download/$zig_version/zig-x86_64-linux-$zig_version.tar.xz"
             rm -rf "$zig_dir" "$RUNNER_TEMP/zig-extract"
             mkdir -p "$RUNNER_TEMP/zig-extract"
             tar -xJf "$archive" -C "$RUNNER_TEMP/zig-extract"
-            mv "$RUNNER_TEMP/zig-extract/zig-linux-x86_64-$zig_version" "$zig_dir"
+            mv "$RUNNER_TEMP/zig-extract/zig-x86_64-linux-$zig_version" "$zig_dir"
           fi
           echo "$zig_dir" >> "$GITHUB_PATH"
           "$zig_dir/zig" version
@@ -482,14 +482,14 @@ jobs:
             x86_64) zig_arch=x86_64 ;;
             *) echo "::error title=Unsupported macOS architecture::$(uname -m)"; exit 1 ;;
           esac
-          zig_dir="$RUNNER_TEMP/zig-macos-$zig_arch-$zig_version"
+          zig_dir="$RUNNER_TEMP/zig-$zig_arch-macos-$zig_version"
           if [ ! -x "$zig_dir/zig" ]; then
-            archive="$RUNNER_TEMP/zig-macos-$zig_arch-$zig_version.tar.xz"
-            curl -fsSL --retry 3 -o "$archive" "https://ziglang.org/download/$zig_version/zig-macos-$zig_arch-$zig_version.tar.xz"
+            archive="$RUNNER_TEMP/zig-$zig_arch-macos-$zig_version.tar.xz"
+            curl -fsSL --retry 3 -o "$archive" "https://ziglang.org/download/$zig_version/zig-$zig_arch-macos-$zig_version.tar.xz"
             rm -rf "$zig_dir" "$RUNNER_TEMP/zig-extract"
             mkdir -p "$RUNNER_TEMP/zig-extract"
             tar -xJf "$archive" -C "$RUNNER_TEMP/zig-extract"
-            mv "$RUNNER_TEMP/zig-extract/zig-macos-$zig_arch-$zig_version" "$zig_dir"
+            mv "$RUNNER_TEMP/zig-extract/zig-$zig_arch-macos-$zig_version" "$zig_dir"
           fi
           echo "$zig_dir" >> "$GITHUB_PATH"
           "$zig_dir/zig" version

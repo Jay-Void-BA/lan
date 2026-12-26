@@ -1,0 +1,16 @@
+# Third-Party Notices
+
+This project (岚 / Lan) incorporates design references, protocol knowledge, or dependencies from the following third-party projects:
+
+## BiliPai
+
+- **Project**: `jay3-yy/BiliPai`
+- **Source**: https://github.com/jay3-yy/BiliPai
+- **License**: GNU General Public License v3.0 (GPL-3.0)
+
+## Makepad
+
+- **Project**: `makepad/makepad`
+- **Source**: https://github.com/makepad/makepad
+- **Pinned Commit**: `15cf31c3a0f67f762acf7c382b8322554b6415d3`
+- **License**: MIT OR Apache-2.0

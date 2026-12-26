@@ -1,0 +1,23 @@
+[package]
+name = "lan-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[package.metadata.packager]
+identifier = "io.github.lan.mobile"
+product_name = "岚"
+
+[package.metadata.makepad.android]
+min_sdk_version = 26
+version_code = 1
+
+[package.metadata.makepad.ios]
+info_plist = "ios/Info.plist"
+
+[dependencies]
+makepad-widgets.workspace = true
+bili-core = { path = "../bili-core" }
+lan-zig-ffi = { path = "../lan-zig-ffi" }
+tokio.workspace = true
+crossbeam-channel.workspace = true

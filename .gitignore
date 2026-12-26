@@ -1,0 +1,6 @@
+/target
+zig-core/zig-out
+zig-core/.zig-cache
+*.apk
+*.ipa
+.DS_Store

@@ -98,12 +98,12 @@
             export PATH="/tmp/build/cargo/bin:$PATH"
 
             if [ "$HAS_ZIG" -eq 1 ]; then
-              echo "== 安装 Zig 0.14.1（linux-aarch64 原生）=="
-              ZIG_DIR=/tmp/build/zig-linux-aarch64-0.14.1
+              echo "== 安装 Zig 0.14.1（aarch64-linux 原生）=="
+              ZIG_DIR=/tmp/build/zig-aarch64-linux-0.14.1
               if [ ! -x "$ZIG_DIR/zig" ]; then
-                curl -fsSL --retry 3 -o /tmp/build/zig-linux-aarch64-0.14.1.tar.xz https://ziglang.org/download/0.14.1/zig-linux-aarch64-0.14.1.tar.xz
+                curl -fsSL --retry 3 -o /tmp/build/zig-aarch64-linux-0.14.1.tar.xz https://ziglang.org/download/0.14.1/zig-aarch64-linux-0.14.1.tar.xz
                 rm -rf "$ZIG_DIR"
-                tar -xJf /tmp/build/zig-linux-aarch64-0.14.1.tar.xz -C /tmp/build
+                tar -xJf /tmp/build/zig-aarch64-linux-0.14.1.tar.xz -C /tmp/build
               fi
               export PATH="$ZIG_DIR:$PATH"
               export LAN_ZIG_BIN="$ZIG_DIR/zig"
@@ -268,12 +268,12 @@
             export PATH="/tmp/build/cargo/bin:$PATH"
 
             if [ "$HAS_ZIG" -eq 1 ]; then
-              echo "== 安装 Zig 0.14.1（linux-aarch64 原生）=="
-              ZIG_DIR=/tmp/build/zig-linux-aarch64-0.14.1
+              echo "== 安装 Zig 0.14.1（aarch64-linux 原生）=="
+              ZIG_DIR=/tmp/build/zig-aarch64-linux-0.14.1
               if [ ! -x "$ZIG_DIR/zig" ]; then
-                curl -fsSL --retry 3 -o /tmp/build/zig-linux-aarch64-0.14.1.tar.xz https://ziglang.org/download/0.14.1/zig-linux-aarch64-0.14.1.tar.xz
+                curl -fsSL --retry 3 -o /tmp/build/zig-aarch64-linux-0.14.1.tar.xz https://ziglang.org/download/0.14.1/zig-aarch64-linux-0.14.1.tar.xz
                 rm -rf "$ZIG_DIR"
-                tar -xJf /tmp/build/zig-linux-aarch64-0.14.1.tar.xz -C /tmp/build
+                tar -xJf /tmp/build/zig-aarch64-linux-0.14.1.tar.xz -C /tmp/build
               fi
               export PATH="$ZIG_DIR:$PATH"
               export LAN_ZIG_BIN="$ZIG_DIR/zig"
@@ -432,12 +432,12 @@
             apt-get install -y --no-install-recommends ca-certificates curl xz-utils build-essential pkg-config file unzip zip openjdk-21-jdk-headless
             export PATH="/tmp/build/cargo/bin:$PATH"
 
-            echo "== 安装 Zig 0.14.1（linux-x86_64 原生）=="
-            ZIG_DIR=/tmp/build/zig-linux-x86_64-0.14.1
+            echo "== 安装 Zig 0.14.1（x86_64-linux 原生）=="
+            ZIG_DIR=/tmp/build/zig-x86_64-linux-0.14.1
             if [ ! -x "$ZIG_DIR/zig" ]; then
-              curl -fsSL --retry 3 -o /tmp/build/zig-linux-x86_64-0.14.1.tar.xz https://ziglang.org/download/0.14.1/zig-linux-x86_64-0.14.1.tar.xz
+              curl -fsSL --retry 3 -o /tmp/build/zig-x86_64-linux-0.14.1.tar.xz https://ziglang.org/download/0.14.1/zig-x86_64-linux-0.14.1.tar.xz
               rm -rf "$ZIG_DIR"
-              tar -xJf /tmp/build/zig-linux-x86_64-0.14.1.tar.xz -C /tmp/build
+              tar -xJf /tmp/build/zig-x86_64-linux-0.14.1.tar.xz -C /tmp/build
             fi
             export PATH="$ZIG_DIR:$PATH"
             export LAN_ZIG_BIN="$ZIG_DIR/zig"
@@ -557,12 +557,12 @@
             apt-get install -y --no-install-recommends ca-certificates curl xz-utils build-essential pkg-config file unzip zip openjdk-21-jdk-headless
             export PATH="/tmp/build/cargo/bin:$PATH"
 
-            echo "== 安装 Zig 0.14.1（linux-x86_64 原生）=="
-            ZIG_DIR=/tmp/build/zig-linux-x86_64-0.14.1
+            echo "== 安装 Zig 0.14.1（x86_64-linux 原生）=="
+            ZIG_DIR=/tmp/build/zig-x86_64-linux-0.14.1
             if [ ! -x "$ZIG_DIR/zig" ]; then
-              curl -fsSL --retry 3 -o /tmp/build/zig-linux-x86_64-0.14.1.tar.xz https://ziglang.org/download/0.14.1/zig-linux-x86_64-0.14.1.tar.xz
+              curl -fsSL --retry 3 -o /tmp/build/zig-x86_64-linux-0.14.1.tar.xz https://ziglang.org/download/0.14.1/zig-x86_64-linux-0.14.1.tar.xz
               rm -rf "$ZIG_DIR"
-              tar -xJf /tmp/build/zig-linux-x86_64-0.14.1.tar.xz -C /tmp/build
+              tar -xJf /tmp/build/zig-x86_64-linux-0.14.1.tar.xz -C /tmp/build
             fi
             export PATH="$ZIG_DIR:$PATH"
             export LAN_ZIG_BIN="$ZIG_DIR/zig"
@@ -692,12 +692,12 @@
             export PATH="/tmp/build/cargo/bin:$PATH"
 
             if [ "$HAS_ZIG" -eq 1 ]; then
-              echo "== 安装 Zig 0.14.1（linux-aarch64 原生）=="
-              ZIG_DIR=/tmp/build/zig-linux-aarch64-0.14.1
+              echo "== 安装 Zig 0.14.1（aarch64-linux 原生）=="
+              ZIG_DIR=/tmp/build/zig-aarch64-linux-0.14.1
               if [ ! -x "$ZIG_DIR/zig" ]; then
-                curl -fsSL --retry 3 -o /tmp/build/zig-linux-aarch64-0.14.1.tar.xz https://ziglang.org/download/0.14.1/zig-linux-aarch64-0.14.1.tar.xz
+                curl -fsSL --retry 3 -o /tmp/build/zig-aarch64-linux-0.14.1.tar.xz https://ziglang.org/download/0.14.1/zig-aarch64-linux-0.14.1.tar.xz
                 rm -rf "$ZIG_DIR"
-                tar -xJf /tmp/build/zig-linux-aarch64-0.14.1.tar.xz -C /tmp/build
+                tar -xJf /tmp/build/zig-aarch64-linux-0.14.1.tar.xz -C /tmp/build
               fi
               export PATH="$ZIG_DIR:$PATH"
               export LAN_ZIG_BIN="$ZIG_DIR/zig"
@@ -852,12 +852,12 @@
             apt-get install -y --no-install-recommends ca-certificates curl xz-utils build-essential pkg-config file unzip zip openjdk-21-jdk-headless
             export PATH="/tmp/build/cargo/bin:$PATH"
 
-            echo "== 安装 Zig 0.14.1（linux-x86_64 原生）=="
-            ZIG_DIR=/tmp/build/zig-linux-x86_64-0.14.1
+            echo "== 安装 Zig 0.14.1（x86_64-linux 原生）=="
+            ZIG_DIR=/tmp/build/zig-x86_64-linux-0.14.1
             if [ ! -x "$ZIG_DIR/zig" ]; then
-              curl -fsSL --retry 3 -o /tmp/build/zig-linux-x86_64-0.14.1.tar.xz https://ziglang.org/download/0.14.1/zig-linux-x86_64-0.14.1.tar.xz
+              curl -fsSL --retry 3 -o /tmp/build/zig-x86_64-linux-0.14.1.tar.xz https://ziglang.org/download/0.14.1/zig-x86_64-linux-0.14.1.tar.xz
               rm -rf "$ZIG_DIR"
-              tar -xJf /tmp/build/zig-linux-x86_64-0.14.1.tar.xz -C /tmp/build
+              tar -xJf /tmp/build/zig-x86_64-linux-0.14.1.tar.xz -C /tmp/build
             fi
             export PATH="$ZIG_DIR:$PATH"
             export LAN_ZIG_BIN="$ZIG_DIR/zig"
