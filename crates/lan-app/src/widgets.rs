@@ -10,7 +10,9 @@ use makepad_widgets::image_cache::ImageCacheImpl;
 use makepad_widgets::makepad_platform::event::TouchState;
 use makepad_widgets::*;
 
-use crate::state::{strip_middle_dots, truncate_display_width, AppState, OverlayPage, UiIntent};
+use crate::state::{
+    strip_middle_dots, truncate_display_width, wrap_two_lines_cjk, AppState, OverlayPage, UiIntent,
+};
 use crate::theme::palette;
 
 script_mod! {
@@ -130,7 +132,7 @@ script_mod! {
         draw_bg +: {
             pixel: fn() {
                 let t = clamp(self.pos.y 0.0 1.0)
-                let a = t * t * 0.82
+                let a = clamp(t * (0.20 + 0.72 * t) 0.0 0.88)
                 return vec4(0.0 0.0 0.0 a)
             }
         }
@@ -144,7 +146,7 @@ script_mod! {
         draw_bg +: {
             pixel: fn() {
                 let t = clamp(self.pos.y 0.0 1.0)
-                let a = t * (0.25 + 0.67 * t)
+                let a = t * (0.28 + 0.64 * t)
                 return vec4(0.0 0.0 0.0 clamp(a 0.0 0.92))
             }
         }
@@ -158,8 +160,8 @@ script_mod! {
         draw_bg +: {
             pixel: fn() {
                 let t = clamp(1.0 - self.pos.y 0.0 1.0)
-                let a = t * t * 0.80
-                return vec4(0.0 0.0 0.0 a)
+                let a = t * (0.18 + 0.68 * t)
+                return vec4(0.0 0.0 0.0 clamp(a 0.0 0.86))
             }
         }
     }
@@ -298,7 +300,7 @@ script_mod! {
                     visible: false
                 }
 
-                // Borderless bottom gradient scrim (height 44dp ~= 39% of 112dp cover).
+                // Borderless bottom gradient scrim (height 52dp for crisp legibility over bright covers).
                 scrim_align := View {
                     width: Fill
                     height: Fill
@@ -307,7 +309,7 @@ script_mod! {
 
                     cover_scrim := mod.widgets.CoverScrim {
                         width: Fill
-                        height: 44
+                        height: 52
                     }
                 }
 
@@ -387,7 +389,7 @@ script_mod! {
             title_label := Label {
                 width: Fill
                 height: 36
-                margin: Inset { top: 7 left: 0 right: 0 bottom: 0 }
+                margin: Inset { top: 6 left: 0 right: 0 bottom: 0 }
                 draw_text +: {
                     color: #xF3F5F8
                     text_style: mod.themes.lan_font_regular { font_size: 13.0 line_spacing: 1.34 }
@@ -398,7 +400,7 @@ script_mod! {
             up_label := Label {
                 width: Fill
                 height: Fit
-                margin: Inset { top: 4 left: 0 right: 0 bottom: 0 }
+                margin: Inset { top: 3 left: 0 right: 0 bottom: 0 }
                 draw_text +: {
                     color: #x7A808A
                     text_style: mod.themes.lan_font_regular { font_size: 11.5 line_spacing: 1.18 }
@@ -579,7 +581,7 @@ script_mod! {
                     height: Fill
                     flow: Down
                     align: Align { x: 0.0 y: 1.0 }
-                    mod.widgets.CoverScrim { width: Fill height: 32 }
+                    mod.widgets.CoverScrim { width: Fill height: 40 }
                 }
 
                 mod.widgets.CornerMask {
@@ -857,13 +859,13 @@ impl FeedList {
             script_apply_eval!(cx, cover_box, { height: #(cover_h) });
         }
 
-        let max_title_units = if state.viewport_width <= 370.0 {
-            32
+        let units_per_line = if state.viewport_width <= 370.0 {
+            18
         } else {
-            36
+            20
         };
         let clean_title = strip_middle_dots(&card.title);
-        let display_title = truncate_display_width(&clean_title, max_title_units);
+        let display_title = wrap_two_lines_cjk(&clean_title, units_per_line);
         content
             .label(cx, ids!(title_label))
             .set_text(cx, &display_title);
@@ -1144,13 +1146,13 @@ impl Widget for FeedList {
                         let row_idx = item_id - 1 - err_rows;
                         if feed_len == 0 && loading {
                             let item = list.item(cx, item_id, id!(DualSkeletonRow));
-                            if !self.sized_rows.contains_key(&item_id) {
+                            self.sized_rows.entry(item_id).or_insert_with(|| {
                                 let sk_left = item.widget(cx, ids!(sk_left));
                                 let sk_right = item.widget(cx, ids!(sk_right));
                                 Self::apply_skeleton_size(cx, &sk_left, cover_h);
                                 Self::apply_skeleton_size(cx, &sk_right, cover_h);
-                                self.sized_rows.insert(item_id, true);
-                            }
+                                true
+                            });
                             item.draw_all_unscoped(cx);
                         } else {
                             let item = list.item(cx, item_id, id!(DualCardRow));

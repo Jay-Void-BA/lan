@@ -417,8 +417,8 @@ impl AppState {
     }
 
     pub fn insert_cover(&mut self, url: String, tex: CachedCoverTextures) {
-        if self.covers.contains_key(&url) {
-            self.covers.insert(url, tex);
+        if let std::collections::hash_map::Entry::Occupied(mut e) = self.covers.entry(url.clone()) {
+            e.insert(tex);
             return;
         }
         while self.cover_order.len() >= MAX_COVER_CACHE_ENTRIES {
@@ -549,6 +549,107 @@ pub fn truncate_display_width(input: &str, max_units: usize) -> String {
     out
 }
 
+/// Wraps CJK/ASCII card titles into at most 2 explicit lines using display-width units,
+/// appending `…` only when the second line overflows.
+pub fn wrap_two_lines_cjk(input: &str, max_units_per_line: usize) -> String {
+    if max_units_per_line == 0 {
+        return String::new();
+    }
+    let chars: Vec<char> = input
+        .chars()
+        .filter(|c| *c != '\r' && *c != '\n')
+        .collect();
+    if chars.is_empty() {
+        return String::new();
+    }
+
+    let mut line1 = String::new();
+    let mut used1 = 0usize;
+    let mut idx = 0usize;
+    while idx < chars.len() {
+        let ch = chars[idx];
+        let w = char_display_width(ch);
+        if used1 + w > max_units_per_line {
+            break;
+        }
+        line1.push(ch);
+        used1 += w;
+        idx += 1;
+    }
+
+    while idx < chars.len() && chars[idx] == ' ' {
+        idx += 1;
+    }
+    if idx >= chars.len() {
+        return line1;
+    }
+
+    let mut line2 = String::new();
+    let mut used2 = 0usize;
+    while idx < chars.len() {
+        let ch = chars[idx];
+        let w = char_display_width(ch);
+        if used2 + w > max_units_per_line {
+            // Trim trailing chars as needed so the single ellipsis fits within max_units_per_line.
+            while used2 + 2 > max_units_per_line && !line2.is_empty() {
+                if let Some(removed) = line2.pop() {
+                    used2 = used2.saturating_sub(char_display_width(removed));
+                }
+            }
+            line2.push('…');
+            break;
+        }
+        line2.push(ch);
+        used2 += w;
+        idx += 1;
+    }
+
+    if line2.is_empty() {
+        line1
+    } else {
+        format!("{line1}\n{line2}")
+    }
+}
+
 pub fn strip_middle_dots(input: &str) -> String {
     input.replace('\u{00B7}', " ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wrap_two_lines_cjk;
+
+    #[test]
+    fn wrap_two_lines_keeps_short_single_line() {
+        assert_eq!(wrap_two_lines_cjk("短标题测试", 20), "短标题测试");
+    }
+
+    #[test]
+    fn wrap_two_lines_splits_cjk_cleanly() {
+        let input = "我吃了香港所有等级的茶餐厅到底有什么区别";
+        let wrapped = wrap_two_lines_cjk(input, 20);
+        let lines: Vec<&str> = wrapped.split('\n').collect();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0], "我吃了香港所有等级的");
+        assert_eq!(lines[1], "茶餐厅到底有什么区别");
+    }
+
+    #[test]
+    fn wrap_two_lines_truncates_third_line_with_ellipsis() {
+        let input = "一二三四五六七八九十一二三四五六七八九十多余文字";
+        let wrapped = wrap_two_lines_cjk(input, 20);
+        let lines: Vec<&str> = wrapped.split('\n').collect();
+        assert_eq!(lines.len(), 2);
+        assert!(lines[1].ends_with('…'));
+        assert!(!lines[1].contains("多余文字"));
+    }
+
+    #[test]
+    fn wrap_two_lines_handles_mixed_ascii_and_empty() {
+        assert_eq!(wrap_two_lines_cjk("", 20), "");
+        assert_eq!(wrap_two_lines_cjk("abc", 0), "");
+        let mixed = "Rust 异步编程实战 OLED 纯黑排版全解析指南";
+        let wrapped = wrap_two_lines_cjk(mixed, 18);
+        assert_eq!(wrapped.lines().count(), 2);
+    }
 }

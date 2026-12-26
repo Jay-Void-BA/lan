@@ -31,7 +31,11 @@ use crate::App;
 const EXIT_GUARD_WINDOW: Duration = Duration::from_secs(2);
 const TOAST_DURATION: Duration = Duration::from_secs(2);
 const PIVOT_PARALLAX_FACTOR: f64 = 0.42;
+const PIVOT_TAB_STRIDE: f64 = 98.0;
 const EDGE_EXCLUSION_PX: f64 = 20.0;
+const DANMAKU_LINE_HEIGHT: f32 = 24.0;
+const DANMAKU_TOP_MARGIN: f32 = 46.0;
+const DANMAKU_BOTTOM_MARGIN: f32 = 46.0;
 
 const DRAG_AXIS_NONE: u8 = 0;
 const DRAG_AXIS_HORIZ: u8 = 1;
@@ -154,22 +158,36 @@ impl App {
                 self.state.overlay = OverlayPage::None;
                 self.story_slide_offset = 0.0;
                 self.story_slide_target = 0.0;
+                self.pivot_parallax_offset = Self::pivot_anchor_offset(RootPivot::Story);
+                self.pivot_parallax_target = self.pivot_parallax_offset;
+                self.apply_pivot_parallax(cx);
+                self.ui.view(cx, ids!(story_layer)).set_visible(cx, true);
                 self.sync_navigation(cx);
+                self.sync_story_ui(cx);
                 self.sync_story_layer_position(cx);
             }
             PreviewPage::Dynamic => {
                 self.state.active_pivot = RootPivot::Dynamic;
                 self.state.overlay = OverlayPage::None;
+                self.pivot_parallax_offset = Self::pivot_anchor_offset(RootPivot::Dynamic);
+                self.pivot_parallax_target = self.pivot_parallax_offset;
+                self.apply_pivot_parallax(cx);
                 self.sync_navigation(cx);
             }
             PreviewPage::Library => {
                 self.state.active_pivot = RootPivot::Library;
                 self.state.overlay = OverlayPage::None;
+                self.pivot_parallax_offset = Self::pivot_anchor_offset(RootPivot::Library);
+                self.pivot_parallax_target = self.pivot_parallax_offset;
+                self.apply_pivot_parallax(cx);
                 self.sync_navigation(cx);
             }
             PreviewPage::Profile => {
                 self.state.active_pivot = RootPivot::Profile;
                 self.state.overlay = OverlayPage::None;
+                self.pivot_parallax_offset = Self::pivot_anchor_offset(RootPivot::Profile);
+                self.pivot_parallax_target = self.pivot_parallax_offset;
+                self.apply_pivot_parallax(cx);
                 self.sync_navigation(cx);
             }
             PreviewPage::Discover => {
@@ -246,9 +264,9 @@ impl App {
                 .configure(DanmakuViewport {
                     width: self.state.viewport_width as f32,
                     height: self.state.player_stage_height as f32,
-                    line_height: 22.0,
-                    top_margin: 30.0,
-                    area_ratio: 0.65,
+                    line_height: DANMAKU_LINE_HEIGHT,
+                    top_margin: DANMAKU_TOP_MARGIN,
+                    area_ratio: 0.56,
                     density_limit: 48,
                     speed_scale: 1.0,
                 })
@@ -561,9 +579,9 @@ impl App {
                 let _ = engine.configure(DanmakuViewport {
                     width: width as f32,
                     height: self.state.player_stage_height as f32,
-                    line_height: 22.0,
-                    top_margin: 30.0,
-                    area_ratio: 0.65,
+                    line_height: DANMAKU_LINE_HEIGHT,
+                    top_margin: DANMAKU_TOP_MARGIN,
+                    area_ratio: 0.56,
                     density_limit: 48,
                     speed_scale: 1.0,
                 });
@@ -672,7 +690,7 @@ impl App {
             if self.state.overlay == OverlayPage::Player && self.state.player.playing {
                 let should_tick = self
                     .last_player_tick
-                    .map_or(true, |prev| ne.time - prev >= 0.08);
+                    .is_none_or(|prev| ne.time - prev >= 0.08);
                 if should_tick {
                     let step_ms = self
                         .last_player_tick
@@ -774,13 +792,14 @@ impl App {
         self.shell_drag_dx = dx;
 
         let cur = self.state.active_pivot;
+        let base = Self::pivot_anchor_offset(cur);
         if cur == RootPivot::Discover && dx > 0.0 {
             // Glide Negative-1 Story in smoothly from the left.
             self.ui.view(cx, ids!(story_layer)).set_visible(cx, true);
             self.story_slide_offset = (-width + dx).clamp(-width, 0.0);
             self.story_slide_target = self.story_slide_offset;
             self.sync_story_layer_position(cx);
-            self.pivot_parallax_offset = dx * PIVOT_PARALLAX_FACTOR * 0.5;
+            self.pivot_parallax_offset = base + dx * PIVOT_PARALLAX_FACTOR * 0.5;
             self.apply_pivot_parallax(cx);
         } else if cur == RootPivot::Story && dx < 0.0 {
             // Glide Story back out to the left toward Discover.
@@ -791,9 +810,9 @@ impl App {
             let at_far_left = cur == RootPivot::Story && dx > 0.0;
             let at_far_right = cur == RootPivot::Profile && dx < 0.0;
             let offset = if at_far_left || at_far_right {
-                dx.signum() * (dx.abs().powf(0.68) * 2.2).min(28.0)
+                base + dx.signum() * (dx.abs().powf(0.68) * 2.2).min(28.0)
             } else {
-                (dx * PIVOT_PARALLAX_FACTOR).clamp(-64.0, 64.0)
+                base + (dx * PIVOT_PARALLAX_FACTOR).clamp(-64.0, 64.0)
             };
             self.pivot_parallax_offset = offset;
             self.pivot_parallax_target = offset;
@@ -818,7 +837,7 @@ impl App {
                     -width
                 };
             }
-            self.pivot_parallax_target = 0.0;
+            self.pivot_parallax_target = Self::pivot_anchor_offset(self.state.active_pivot);
             self.last_anim_time = None;
             self.anim_next_frame = cx.new_next_frame();
             self.ui.redraw(cx);
@@ -1183,7 +1202,7 @@ impl App {
         if self.state.pending_intents.is_empty() {
             return;
         }
-        let intents: Vec<UiIntent> = self.state.pending_intents.drain(..).collect();
+        let intents: Vec<UiIntent> = std::mem::take(&mut self.state.pending_intents);
         for intent in intents {
             match intent {
                 UiIntent::RetryChannel(ch) => {
@@ -1381,20 +1400,19 @@ impl App {
     fn switch_root_pivot(&mut self, cx: &mut Cx, pivot: RootPivot) {
         let prev = self.state.active_pivot;
         self.state.active_pivot = pivot;
+        self.pivot_parallax_target = Self::pivot_anchor_offset(pivot);
         if pivot == RootPivot::Story {
             self.ui.view(cx, ids!(story_layer)).set_visible(cx, true);
             self.story_slide_target = 0.0;
             self.sync_story_ui(cx);
-            self.last_anim_time = None;
-            self.anim_next_frame = cx.new_next_frame();
         } else if prev == RootPivot::Story {
             self.story_slide_target = -self.state.viewport_width;
-            self.last_anim_time = None;
-            self.anim_next_frame = cx.new_next_frame();
         }
         if pivot == RootPivot::Discover {
             self.state.search_dock_tucked = false;
         }
+        self.last_anim_time = None;
+        self.anim_next_frame = cx.new_next_frame();
         self.sync_navigation(cx);
         self.ui.redraw(cx);
     }
@@ -1484,14 +1502,16 @@ impl App {
                 });
             }
         }
-        if fetch_remote && !card.cover_url.is_empty() && !self.state.covers.contains_key(&card.cover_url) {
-            if !self.state.in_flight_covers.contains(&card.cover_url) {
-                self.state.in_flight_covers.insert(card.cover_url.clone());
-                if let Some(bridge) = &self.bridge {
-                    bridge.send(CoreCommand::FetchCover {
-                        url: card.cover_url.clone(),
-                    });
-                }
+        if fetch_remote
+            && !card.cover_url.is_empty()
+            && !self.state.covers.contains_key(&card.cover_url)
+            && !self.state.in_flight_covers.contains(&card.cover_url)
+        {
+            self.state.in_flight_covers.insert(card.cover_url.clone());
+            if let Some(bridge) = &self.bridge {
+                bridge.send(CoreCommand::FetchCover {
+                    url: card.cover_url.clone(),
+                });
             }
         }
         self.step_zig_danmaku(cx);
@@ -1595,6 +1615,15 @@ impl App {
         let h = self.state.player_stage_height;
         let mut stage = self.ui.view(cx, ids!(player_stage));
         script_apply_eval!(cx, stage, { height: #(h) });
+    }
+
+    fn pivot_anchor_offset(pivot: RootPivot) -> f64 {
+        let shown = if pivot == RootPivot::Story {
+            RootPivot::Discover
+        } else {
+            pivot
+        };
+        -(shown.index() as f64) * PIVOT_TAB_STRIDE
     }
 
     fn apply_pivot_parallax(&mut self, cx: &mut Cx) {
@@ -2244,6 +2273,11 @@ impl App {
         }
 
         let mut lines: Vec<DanmakuOverlayLine> = Vec::new();
+        let min_y = f64::from(DANMAKU_TOP_MARGIN);
+        let max_y = (self.state.player_stage_height
+            - f64::from(DANMAKU_BOTTOM_MARGIN)
+            - f64::from(DANMAKU_LINE_HEIGHT))
+        .max(min_y);
         if let Some(engine) = &mut self.danmaku_engine {
             if let Ok(placements) = engine.step(self.state.player.playhead_ms) {
                 for p in placements.into_iter().take(5) {
@@ -2251,26 +2285,26 @@ impl App {
                     lines.push(DanmakuOverlayLine {
                         text: DEFAULT_DANMAKU_TEXTS[idx].to_string(),
                         x: (p.x as f64).clamp(8.0, (self.state.viewport_width - 120.0).max(20.0)),
-                        y: (p.y as f64).clamp(38.0, (self.state.player_stage_height - 52.0).max(44.0)),
+                        y: (p.y as f64).clamp(min_y, max_y),
                         color_rgb: p.color_rgb,
                         alpha: p.alpha.max(0.75),
                     });
                 }
             }
         }
-        // Fallback steady spacing at cold preview timestamps before first danmaku window crosses center.
+        // Fallback steady spacing inside clear mid-band before first danmaku window crosses center.
         if lines.is_empty() {
             lines.push(DanmakuOverlayLine {
                 text: DEFAULT_DANMAKU_TEXTS[0].to_string(),
                 x: 24.0,
-                y: 44.0,
+                y: (min_y + 12.0).min(max_y),
                 color_rgb: 0xFFFFFF,
                 alpha: 0.88,
             });
             lines.push(DanmakuOverlayLine {
                 text: DEFAULT_DANMAKU_TEXTS[2].to_string(),
                 x: 112.0,
-                y: 72.0,
+                y: (min_y + 48.0).min(max_y),
                 color_rgb: 0x38BDF8,
                 alpha: 0.84,
             });
@@ -2317,7 +2351,7 @@ impl App {
             if let Some(w) = self.state.search.hot_words.get(i) {
                 self.ui
                     .label(cx, id)
-                    .set_text(cx, &truncate_display_width(&strip_middle_dots(&w.show_name), 16));
+                    .set_text(cx, &truncate_display_width(&strip_middle_dots(&w.show_name), 18));
             }
         }
     }

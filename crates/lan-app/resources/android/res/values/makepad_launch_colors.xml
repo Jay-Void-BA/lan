@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pure OLED #000000 cold-launch background matching Lan Metro UI v3. -->
+    <color name="makepad_launch_background_light">#FF000000</color>
+    <color name="makepad_launch_background_dark">#FF000000</color>
+</resources>

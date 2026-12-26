@@ -16,18 +16,24 @@
     <application
         android:label="{label}"
         android:debuggable="{debuggable}"
+        android:hardwareAccelerated="true"
+        android:largeHeap="true"
         android:extractNativeLibs="true"
         android:usesCleartextTraffic="false"
         android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@style/MakepadAppTheme"
-        android:maxAspect="3.0"
         android:enableOnBackInvokedCallback="true">
 
+        <meta-data
+            android:name="android.max_aspect"
+            android:value="3.0" />
+
         <activity
-            android:name="{class_name}"
+            android:name=".{class_name}"
             android:label="{label}"
             android:exported="true"
             android:launchMode="singleTask"
+            android:theme="@style/MakepadLaunchTheme"
             android:windowSoftInputMode="adjustNothing|stateUnchanged"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale">
             <intent-filter>
