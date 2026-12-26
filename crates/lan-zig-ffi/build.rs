@@ -71,6 +71,10 @@ fn main() {
         "src/status.zig",
         "src/c_alloc.zig",
         "src/ring_buffer.zig",
+        "src/danmaku_engine.zig",
+        "src/mask_parser.zig",
+        "src/live_codec.zig",
+        "vendor",
     ] {
         println!(
             "cargo:rerun-if-changed={}",

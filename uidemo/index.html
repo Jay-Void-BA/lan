@@ -1,0 +1,4076 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>岚 Lan — Slice 1 交互原型</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@200;300;400;500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --font-sans: 'Source Han Sans SC', 'Source Han Sans CN', 'Source Han Sans', 'Noto Sans SC', 'PingFang SC', sans-serif;
+
+  /* OLED Pure Black System (Locked) */
+  --oled: #000000;
+  --surface-overlay: #08090B;
+  --surface-sheet: #0A0B0D;
+  --surface-elevated: #101216;
+  --studio-bg: #08090B;
+  --studio-line: #1E2229;
+
+  /* Accent */
+  --cyan: #1BA1E2;
+  --cyan-sheen: #38BDF8;
+  --live-crimson: #E53935;
+
+  /* Text Luminance Ladder */
+  --text-primary: #F3F5F8;
+  --text-pure: #FFFFFF;
+  --text-secondary: rgba(255, 255, 255, 0.62);
+  --text-subtle: rgba(255, 255, 255, 0.48);
+  --text-muted: rgba(255, 255, 255, 0.34);
+  --text-pivot-idle: rgba(255, 255, 255, 0.28);
+  --hairline: rgba(255, 255, 255, 0.14);
+  --hairline-strong: rgba(255, 255, 255, 0.34);
+
+  /* Geometry */
+  --r-thumb: 4px;
+  --r-switch: 2px;
+  --r-sheet: 10px;
+  --ease-metro: cubic-bezier(0.2, 0.0, 0.0, 1.0);
+
+  /* Viewport dimensions (JS toggles narrow mode) */
+  --phone-w: 390px;
+  --phone-h: 844px;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  background: var(--studio-bg);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow: hidden;
+  user-select: none;
+}
+
+button, input {
+  font-family: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  outline: none;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 1px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+/* External Desktop Review Studio Shell */
+.studio-shell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--studio-bg);
+}
+
+.studio-topbar {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 20px;
+  border-bottom: 1px solid var(--studio-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.studio-brand {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.studio-brand strong {
+  font-size: 17px;
+  font-weight: 300;
+  letter-spacing: 0.02em;
+  color: var(--text-pure);
+}
+
+.studio-brand span {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.42);
+}
+
+.studio-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.studio-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--studio-line);
+  margin: 0 6px;
+}
+
+.studio-btn {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.62);
+  border: 1px solid transparent;
+  border-radius: 3px;
+  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-btn:hover {
+  color: var(--text-pure);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.studio-btn:active {
+  color: var(--cyan-sheen);
+}
+
+.studio-btn.is-active {
+  color: var(--text-pure);
+  border-color: var(--cyan);
+  background: rgba(27, 161, 226, 0.12);
+}
+
+.studio-stage {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 16px;
+  overflow: auto;
+}
+
+/* True-to-pixel phone bezel (razor 1px, zero tacky notch pngs) */
+.phone-frame {
+  position: relative;
+  width: var(--phone-w);
+  height: var(--phone-h);
+  max-height: calc(100vh - 102px);
+  background: var(--oled);
+  border: 1px solid var(--studio-line);
+  border-radius: 2px;
+  overflow: hidden;
+  flex-shrink: 0;
+  transition: width 220ms var(--ease-metro), height 220ms var(--ease-metro);
+  touch-action: pan-y;
+}
+
+.phone-frame.is-compact {
+  max-height: none;
+}
+
+/* Pure OLED screen container */
+.phone-screen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--oled);
+  overflow: hidden;
+  perspective: 1100px;
+  perspective-origin: 0% 50%;
+}
+
+/* Status bar (28px top safe area) */
+.status-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 28px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 40;
+  background: var(--oled);
+  pointer-events: none;
+}
+
+.status-time {
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.86);
+  font-variant-numeric: tabular-nums;
+}
+
+.status-icons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+/* Turnstile Layer A: Main Pivot Stage */
+.turnstile-main {
+  position: absolute;
+  inset: 0;
+  padding-top: 28px;
+  background: var(--oled);
+  transform-origin: 0% 50%;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Giant Metro Pivot Header */
+.pivot-header {
+  position: relative;
+  width: 100%;
+  height: 54px;
+  padding-top: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--oled);
+  z-index: 5;
+  touch-action: none;
+}
+
+.pivot-header-track {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 32px;
+  padding-left: 16px;
+  padding-right: 48px;
+  will-change: transform;
+}
+
+.pivot-tab {
+  font-size: 38px;
+  font-weight: 200;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+  color: var(--text-pivot-idle);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: color 180ms var(--ease-metro), font-weight 180ms var(--ease-metro);
+  padding: 0;
+}
+
+.pivot-tab.is-active {
+  color: var(--text-pure);
+  font-weight: 300;
+}
+
+.pivot-tab:active {
+  opacity: 0.72;
+}
+
+/* Horizontal Swipeable Content Track */
+.pivot-viewport {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.pivot-track {
+  display: flex;
+  width: 400%;
+  height: 100%;
+  will-change: transform;
+}
+
+.pivot-page {
+  width: 25%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--oled);
+}
+
+/* Discover Sub-Channel Strip (32px, tap-only) */
+.subchannel-bar {
+  height: 32px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-shrink: 0;
+  background: var(--oled);
+  z-index: 4;
+}
+
+.sub-tab {
+  position: relative;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.46);
+  white-space: nowrap;
+  transition: color 140ms ease;
+}
+
+.sub-tab.is-active {
+  color: var(--text-pure);
+  font-weight: 500;
+}
+
+.sub-tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2px;
+  height: 2px;
+  background: var(--cyan);
+}
+
+.sub-tab:active {
+  color: var(--cyan-sheen);
+}
+
+.sub-divider {
+  width: 1px;
+  height: 10px;
+  background: rgba(255, 255, 255, 0.22);
+  flex-shrink: 0;
+}
+
+/* Scrollable Page Bodies */
+.page-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+}
+
+.page-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.discover-scroll {
+  padding: 10px 12px 112px;
+}
+
+/* Frameless Dual-Column Editorial Grid */
+.video-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 8px;
+  row-gap: 18px;
+}
+
+.video-item {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  min-width: 0;
+  background: transparent;
+  transition: opacity 110ms ease, transform 110ms var(--ease-metro);
+}
+
+.video-item:active {
+  opacity: 0.78;
+  transform: scale(0.982);
+}
+
+.thumb-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: var(--r-thumb);
+  overflow: hidden;
+  background: #0A0B0D;
+}
+
+.thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Decision 11A: 9:16 portrait cover inside blurred full-bleed 16:10 backdrop */
+.thumb-portrait-bg {
+  position: absolute;
+  inset: -14%;
+  width: 128%;
+  height: 128%;
+  object-fit: cover;
+  filter: blur(16px) brightness(0.56) saturate(1.08);
+  pointer-events: none;
+}
+
+.thumb-portrait-fg {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  width: auto;
+  aspect-ratio: 9 / 16;
+  margin: 0 auto;
+  display: block;
+  object-fit: cover;
+}
+
+.thumb-scrim {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 38%;
+  z-index: 2;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.34) 52%, rgba(0, 0, 0, 0) 100%);
+  pointer-events: none;
+}
+
+.thumb-meta {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 5px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.94);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.thumb-meta-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.live-sq {
+  width: 4px;
+  height: 4px;
+  background: var(--live-crimson);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.live-word {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #FFFFFF;
+}
+
+.live-count {
+  margin-left: 3px;
+}
+
+.thumb-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  z-index: 4;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.thumb-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--cyan);
+}
+
+.video-title {
+  margin-top: 7px;
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: 1.34;
+  color: #F2F4F7;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 36px;
+  word-break: break-word;
+}
+
+.video-up {
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.25;
+  color: rgba(255, 255, 255, 0.48);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Dynamic (动态) Page — Pure Metro Frameless */
+.dynamic-scroll {
+  padding: 6px 16px 48px;
+}
+
+.follow-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 8px 0 18px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--hairline);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.follow-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.follow-up {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  width: 52px;
+}
+
+.follow-avatar-wrap {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-thumb);
+  overflow: hidden;
+  background: #101216;
+}
+
+.follow-avatar-wrap.is-live {
+  outline: 1px solid var(--live-crimson);
+  outline-offset: 2px;
+}
+
+.follow-avatar-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.follow-name {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-secondary);
+  width: 100%;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dyn-post {
+  padding: 0 0 22px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--hairline);
+  text-align: left;
+  width: 100%;
+  display: block;
+}
+
+.dyn-post:last-child {
+  border-bottom: none;
+  margin-bottom: 0;
+}
+
+.dyn-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.dyn-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-thumb);
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #101216;
+}
+
+.dyn-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.dyn-author-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dyn-author {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.dyn-time {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-muted);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.dyn-note {
+  font-size: 14px;
+  font-weight: 300;
+  line-height: 1.48;
+  color: rgba(255, 255, 255, 0.86);
+  margin-bottom: 11px;
+}
+
+.dyn-cover-row {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.dyn-video-title {
+  font-size: 14.5px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+/* Library (片库) Page */
+.library-segments {
+  height: 32px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  flex-shrink: 0;
+}
+
+.library-scroll {
+  padding: 12px 16px 48px;
+}
+
+.lib-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 12px;
+  padding: 0 0 16px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  text-align: left;
+  align-items: start;
+  transition: opacity 110ms ease;
+}
+
+.lib-row:last-child {
+  border-bottom: none;
+}
+
+.lib-row:active {
+  opacity: 0.72;
+}
+
+.lib-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 1px;
+}
+
+.lib-title {
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--text-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.lib-meta {
+  font-size: 11.5px;
+  color: var(--text-subtle);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lib-extra {
+  font-size: 11px;
+  color: var(--cyan);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Guest Empty State (Pure Frameless Metro) */
+.metro-empty {
+  padding: 56px 4px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.metro-empty-title {
+  font-size: 24px;
+  font-weight: 200;
+  letter-spacing: -0.015em;
+  color: var(--text-pure);
+}
+
+.metro-empty-desc {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  max-width: 260px;
+}
+
+.inline-cyan-btn {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--cyan);
+  padding: 6px 0;
+  transition: color 120ms ease, opacity 120ms ease;
+}
+
+.inline-cyan-btn:active {
+  color: var(--cyan-sheen);
+  opacity: 0.8;
+}
+
+/* Profile (我的) Page — ZERO boxes, ZERO cards, ZERO borders */
+.profile-scroll {
+  padding: 18px 18px 48px;
+}
+
+.profile-guest {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding-bottom: 34px;
+}
+
+.guest-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--r-thumb);
+  background: #0D0F13;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.guest-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.guest-name {
+  font-size: 24px;
+  font-weight: 200;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  color: var(--text-pure);
+}
+
+.guest-sub {
+  margin-top: 5px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.guest-cta {
+  margin-top: 10px;
+  align-self: flex-start;
+  font-size: 13.5px;
+  font-weight: 400;
+  color: var(--cyan);
+  padding: 2px 0;
+  transition: color 120ms ease;
+}
+
+.guest-cta:active {
+  color: var(--cyan-sheen);
+}
+
+.metro-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.metro-menu-item {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 2px 0;
+  transform-origin: 0% 50%;
+  transition: transform 110ms var(--ease-metro), opacity 110ms ease;
+}
+
+.metro-menu-item:active {
+  opacity: 0.65;
+  transform: perspective(600px) rotateY(-4deg) scale(0.988);
+}
+
+.metro-menu-label {
+  font-size: 22px;
+  font-weight: 300;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--text-pure);
+}
+
+.metro-menu-sub {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Bottom Borderless Line-Only Inverted Search Bar (发现 tab ONLY) */
+.bottom-search-dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 25;
+  padding: 28px 16px 24px;
+  background: linear-gradient(to top, #000000 72%, rgba(0, 0, 0, 0) 100%);
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  transition: transform 180ms var(--ease-metro), opacity 160ms ease;
+  pointer-events: auto;
+}
+
+.bottom-search-dock.is-tucked {
+  transform: translate3d(0, 100%, 0);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.bottom-search-dock.is-off-tab {
+  pointer-events: none;
+}
+
+.search-line-row {
+  position: relative;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.search-line-trigger {
+  flex: 1;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  min-width: 0;
+}
+
+.search-line-trigger span {
+  font-size: 14px;
+  font-weight: 300;
+  color: rgba(255, 255, 255, 0.44);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-line-trigger:active span,
+.search-line-trigger:active svg {
+  color: var(--cyan);
+}
+
+.gear-btn {
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.46);
+  flex-shrink: 0;
+  transition: color 120ms ease, transform 160ms var(--ease-metro);
+}
+
+.gear-btn:active {
+  color: var(--cyan);
+  transform: rotate(22deg);
+}
+
+.search-hairline {
+  width: 100%;
+  height: 1px;
+  background: var(--hairline-strong);
+  transition: background-color 140ms ease, height 140ms ease;
+}
+
+.search-line-row:active + .search-hairline,
+.search-line-row.is-pressed + .search-hairline {
+  height: 1.5px;
+  background: var(--cyan);
+}
+
+/* Home Gesture Indicator inside 24px deadzone */
+.home-indicator {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  width: 118px;
+  height: 4px;
+  transform: translateX(-50%);
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.22);
+  z-index: 60;
+  pointer-events: none;
+}
+
+/* Exit Guard Toast (2.0s countdown line) */
+.exit-toast {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 84px;
+  z-index: 70;
+  background: #0A0B0D;
+  border-top: 1px solid var(--hairline);
+  padding: 12px 14px 10px;
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+  pointer-events: none;
+  transition: opacity 150ms ease, transform 160ms var(--ease-metro);
+}
+
+.exit-toast.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.exit-toast-text {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-pure);
+}
+
+.exit-toast-bar {
+  margin-top: 9px;
+  width: 100%;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.exit-toast-fill {
+  height: 100%;
+  width: 100%;
+  background: var(--cyan);
+  transform-origin: left center;
+  transform: scaleX(1);
+}
+
+.exit-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  background: rgba(0, 0, 0, 0.92);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+.exit-flash.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.exit-flash strong {
+  font-size: 20px;
+  font-weight: 200;
+  color: var(--text-pure);
+}
+
+.exit-flash span {
+  font-size: 12px;
+  color: var(--cyan);
+}
+
+/* Turnstile Layer B: Settings (Pure WP Frameless Typography on #000000) */
+.turnstile-settings {
+  position: absolute;
+  inset: 0;
+  padding-top: 28px;
+  background: var(--oled);
+  transform-origin: 0% 50%;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.turnstile-settings.is-interactive {
+  pointer-events: auto;
+}
+
+.settings-topbar {
+  height: 48px;
+  padding: 0 12px 0 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.back-icon-btn {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-pure);
+  transition: color 120ms ease, transform 120ms var(--ease-metro);
+}
+
+.back-icon-btn:active {
+  color: var(--cyan);
+  transform: translateX(-2px);
+}
+
+.settings-title {
+  font-size: 32px;
+  font-weight: 200;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: var(--text-pure);
+}
+
+.settings-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 20px 44px;
+  scrollbar-width: none;
+}
+
+.settings-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.settings-group {
+  margin-bottom: 30px;
+}
+
+.settings-group:last-child {
+  margin-bottom: 8px;
+}
+
+.settings-group-label {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: var(--cyan);
+  margin-bottom: 14px;
+}
+
+.setting-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 0;
+  text-align: left;
+  transition: opacity 110ms ease;
+}
+
+.setting-row:active {
+  opacity: 0.72;
+}
+
+.setting-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.setting-name {
+  font-size: 17px;
+  font-weight: 300;
+  line-height: 1.25;
+  color: var(--text-pure);
+}
+
+.setting-desc {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--text-subtle);
+}
+
+/* Authentic Razor-Sharp WP Rectangular Toggle Switch (44px x 20px, 2px chamfer) */
+.wp-switch {
+  position: relative;
+  width: 44px;
+  height: 20px;
+  flex-shrink: 0;
+  border-radius: var(--r-switch);
+  border: 1.5px solid rgba(255, 255, 255, 0.72);
+  background: transparent;
+  transition: border-color 140ms var(--ease-metro);
+}
+
+.wp-switch-track {
+  position: absolute;
+  inset: 2px;
+  background: transparent;
+  transition: background-color 140ms var(--ease-metro);
+}
+
+.wp-switch-thumb {
+  position: absolute;
+  top: -1.5px;
+  left: -1.5px;
+  width: 10px;
+  height: 20px;
+  background: var(--text-pure);
+  border-radius: 1px;
+  transform: translateX(0);
+  transition: transform 140ms var(--ease-metro);
+}
+
+.wp-switch.is-on {
+  border-color: var(--cyan);
+}
+
+.wp-switch.is-on .wp-switch-track {
+  background: var(--cyan);
+}
+
+.wp-switch.is-on .wp-switch-thumb {
+  transform: translateX(34px);
+}
+
+/* About Frameless Spec Block */
+.about-block {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.about-brand-line {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.about-brand-line strong {
+  font-size: 22px;
+  font-weight: 200;
+  color: var(--text-pure);
+}
+
+.about-brand-line span {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.about-spec {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.about-spec-k {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.about-spec-v {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-secondary);
+  word-break: break-all;
+}
+
+.about-license {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* Overlays: Search / Story / Video Preview / Login Sheet */
+.overlay-sheet {
+  position: absolute;
+  inset: 28px 0 0 0;
+  z-index: 45;
+  background: var(--surface-sheet);
+  border-top: 1px solid var(--hairline);
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+  display: flex;
+  flex-direction: column;
+  transform: translate3d(0, 100%, 0);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 200ms var(--ease-metro), opacity 180ms ease;
+}
+
+.overlay-sheet.is-open {
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.sheet-header {
+  height: 48px;
+  padding: 0 12px 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.sheet-title {
+  font-size: 20px;
+  font-weight: 200;
+  color: var(--text-pure);
+}
+
+.chevron-close-btn {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.chevron-close-btn:active {
+  color: var(--cyan);
+}
+
+/* Search Overlay */
+.search-overlay-input-wrap {
+  padding: 4px 16px 12px;
+  flex-shrink: 0;
+}
+
+.search-overlay-row {
+  height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1.5px solid var(--cyan);
+}
+
+.search-overlay-input {
+  flex: 1;
+  height: 100%;
+  font-size: 15px;
+  font-weight: 300;
+  color: var(--text-pure);
+  caret-color: var(--cyan);
+}
+
+.search-overlay-input::placeholder {
+  color: var(--text-muted);
+}
+
+.search-clear-btn {
+  font-size: 12px;
+  color: var(--text-subtle);
+  padding: 6px 2px;
+}
+
+.search-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 16px 36px;
+  scrollbar-width: none;
+}
+
+.search-body::-webkit-scrollbar {
+  display: none;
+}
+
+.hot-section-label {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: var(--cyan);
+  margin: 12px 0 12px;
+}
+
+.hot-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  margin-bottom: 24px;
+}
+
+.hot-tag {
+  font-size: 14px;
+  font-weight: 300;
+  color: rgba(255, 255, 255, 0.8);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+  padding-bottom: 4px;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+
+.hot-tag:active {
+  color: var(--cyan);
+  border-color: var(--cyan);
+}
+
+.search-result-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: 6px 0 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Vertical Story Overlay (竖屏) */
+.story-overlay {
+  inset: 0;
+  border-radius: 0;
+  border-top: none;
+  background: var(--oled);
+  transform: translate3d(100%, 0, 0);
+}
+
+.story-overlay.is-open {
+  transform: translate3d(0, 0, 0);
+}
+
+.story-media {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--oled);
+}
+
+.story-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.story-top-scrim {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 92px;
+  padding: 32px 10px 0;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0) 100%);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  z-index: 4;
+}
+
+.story-top-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 6px 0;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.76);
+  font-variant-numeric: tabular-nums;
+}
+
+.story-bottom-scrim {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 48px 66px 38px 16px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.36) 60%, rgba(0, 0, 0, 0) 100%);
+  z-index: 4;
+}
+
+.story-up {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--cyan-sheen);
+  margin-bottom: 6px;
+}
+
+.story-caption {
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.42;
+  color: var(--text-pure);
+}
+
+.story-actions {
+  position: absolute;
+  right: 12px;
+  bottom: 42px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  z-index: 5;
+}
+
+.story-act-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.88);
+  font-variant-numeric: tabular-nums;
+}
+
+.story-act-btn.is-liked {
+  color: var(--cyan);
+}
+
+.story-pager {
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 5;
+}
+
+.story-dot {
+  width: 3px;
+  height: 14px;
+  background: rgba(255, 255, 255, 0.28);
+  transition: background-color 140ms ease, height 140ms ease;
+}
+
+.story-dot.is-active {
+  background: var(--cyan);
+  height: 24px;
+}
+
+/* Video Preview Sheet (Reflects playerTopBarToggle live!) */
+.preview-body {
+  padding: 6px 16px 32px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.preview-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--r-thumb);
+  overflow: hidden;
+  background: #000000;
+}
+
+.preview-hud-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 10px 10px 18px;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0) 100%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  z-index: 4;
+}
+
+.preview-hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.preview-play-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 4;
+  color: var(--text-pure);
+  border: 1px solid rgba(255, 255, 255, 0.56);
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.44);
+}
+
+.preview-title {
+  font-size: 18px;
+  font-weight: 300;
+  line-height: 1.35;
+  color: var(--text-pure);
+}
+
+.preview-meta {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.preview-note {
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+/* Login Sheet (Honest Slice 1 Preview) */
+.login-sheet-body {
+  padding: 16px 20px 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.login-sheet-body p {
+  font-size: 14px;
+  font-weight: 300;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.login-routes {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+}
+
+.login-route-item strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--text-pure);
+}
+
+.login-route-item span {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Bottom External Telemetry Strip */
+.studio-telemetry {
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 20px;
+  border-top: 1px solid var(--studio-line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.44);
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-telemetry b {
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.studio-telemetry .tel-feedback {
+  color: var(--cyan-sheen);
+}
+
+/* Small browser window graceful fallback */
+@media (max-width: 440px) {
+  .studio-topbar,
+  .studio-telemetry {
+    display: none;
+  }
+  .studio-stage {
+    padding: 0;
+  }
+  .phone-frame {
+    width: 100vw;
+    height: 100vh;
+    max-height: none;
+    border: none;
+    border-radius: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pivot-tab,
+  .overlay-sheet,
+  .bottom-search-dock,
+  .wp-switch-thumb,
+  .wp-switch-track,
+  .exit-toast {
+    transition-duration: 1ms;
+  }
+}
+</style>
+</head>
+<body>
+<div class="studio-shell">
+  <header class="studio-topbar">
+    <div class="studio-brand">
+      <strong>岚 Lan</strong>
+      <span>Slice 1 交互原型</span>
+    </div>
+    <div class="studio-controls">
+      <button type="button" class="studio-btn is-active" id="btnVpStd">390×844 标准</button>
+      <button type="button" class="studio-btn" id="btnVpNarrow">360×800 窄屏</button>
+      <span class="studio-sep" aria-hidden="true"></span>
+      <button type="button" class="studio-btn" id="btnOpenSettings">进设置 (3D Turnstile)</button>
+      <button type="button" class="studio-btn" id="btnMockBack">模拟返回键</button>
+      <button type="button" class="studio-btn" id="btnSlowMo">3D 翻页慢放 0.35×</button>
+      <button type="button" class="studio-btn" id="btnToggleDemoData">示例数据</button>
+    </div>
+  </header>
+
+  <main class="studio-stage">
+    <section class="phone-frame" id="phoneFrame" aria-label="岚 移动端交互预览">
+      <div class="phone-screen" id="phoneScreen">
+
+        <!-- Status Bar (28px) -->
+        <div class="status-bar" aria-hidden="true">
+          <span class="status-time" id="statusClock">22:56</span>
+          <span class="status-icons">
+            <svg width="14" height="10" viewBox="0 0 14 10" fill="none">
+              <rect x="0.5" y="7" width="2" height="3" fill="currentColor"/>
+              <rect x="4" y="5" width="2" height="5" fill="currentColor"/>
+              <rect x="7.5" y="2.8" width="2" height="7.2" fill="currentColor"/>
+              <rect x="11" y="0.5" width="2" height="9.5" fill="currentColor"/>
+            </svg>
+            <svg width="18" height="10" viewBox="0 0 18 10" fill="none">
+              <rect x="0.5" y="1" width="14.5" height="8" rx="1" stroke="currentColor" stroke-width="1"/>
+              <rect x="2.2" y="2.6" width="10.2" height="4.8" fill="currentColor"/>
+              <rect x="16" y="3.3" width="1.5" height="3.4" fill="currentColor"/>
+            </svg>
+          </span>
+        </div>
+
+        <!-- Turnstile Main Pivot Stage -->
+        <div class="turnstile-main" id="turnstileMain">
+          <!-- Giant WP Metro Pivot Header -->
+          <nav class="pivot-header" id="pivotHeader" aria-label="主导航">
+            <div class="pivot-header-track" id="pivotHeaderTrack">
+              <button type="button" class="pivot-tab is-active" data-pivot="0">发现</button>
+              <button type="button" class="pivot-tab" data-pivot="1">动态</button>
+              <button type="button" class="pivot-tab" data-pivot="2">片库</button>
+              <button type="button" class="pivot-tab" data-pivot="3">我的</button>
+            </div>
+          </nav>
+
+          <!-- Swipeable Pivot Pages -->
+          <div class="pivot-viewport" id="pivotViewport">
+            <div class="pivot-track" id="pivotTrack">
+
+              <!-- Page 0: 发现 -->
+              <section class="pivot-page" data-page="0" aria-label="发现">
+                <div class="subchannel-bar" data-no-swipe="true" role="tablist" aria-label="发现子频道">
+                  <button type="button" class="sub-tab is-active" data-sub="rec" role="tab" aria-selected="true">推荐</button>
+                  <button type="button" class="sub-tab" data-sub="hot" role="tab" aria-selected="false">热门</button>
+                  <button type="button" class="sub-tab" data-sub="cat" role="tab" aria-selected="false">分区</button>
+                  <button type="button" class="sub-tab" data-sub="live" role="tab" aria-selected="false">直播</button>
+                  <span class="sub-divider" aria-hidden="true"></span>
+                  <button type="button" class="sub-tab" id="btnOpenStory" data-sub="story">竖屏</button>
+                </div>
+                <div class="page-scroll discover-scroll" id="discoverScroll">
+                  <div class="video-grid" id="discoverGrid"></div>
+                </div>
+              </section>
+
+              <!-- Page 1: 动态 -->
+              <section class="pivot-page" data-page="1" aria-label="动态">
+                <div class="page-scroll dynamic-scroll" id="dynamicScroll"></div>
+              </section>
+
+              <!-- Page 2: 片库 -->
+              <section class="pivot-page" data-page="2" aria-label="片库">
+                <div class="library-segments" data-no-swipe="true" role="tablist" aria-label="片库分类">
+                  <button type="button" class="sub-tab is-active" data-lib="history" role="tab" aria-selected="true">历史</button>
+                  <button type="button" class="sub-tab" data-lib="bangumi" role="tab" aria-selected="false">追番</button>
+                  <button type="button" class="sub-tab" data-lib="fav" role="tab" aria-selected="false">收藏</button>
+                  <button type="button" class="sub-tab" data-lib="offline" role="tab" aria-selected="false">离线</button>
+                </div>
+                <div class="page-scroll library-scroll" id="libraryScroll"></div>
+              </section>
+
+              <!-- Page 3: 我的 (Frameless WP Typography) -->
+              <section class="pivot-page" data-page="3" aria-label="我的">
+                <div class="page-scroll profile-scroll" id="profileScroll">
+                  <div class="profile-guest">
+                    <div class="guest-avatar" aria-hidden="true">
+                      <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
+                        <circle cx="13" cy="9.5" r="4.2" stroke="rgba(255,255,255,0.58)" stroke-width="1.4"/>
+                        <path d="M5 22C5 17.8 8.6 15.2 13 15.2C17.4 15.2 21 17.8 21 22" stroke="rgba(255,255,255,0.58)" stroke-width="1.4"/>
+                      </svg>
+                    </div>
+                    <div class="guest-info">
+                      <div class="guest-name">未登录</div>
+                      <div class="guest-sub">游客模式，登录后同步收藏与历史</div>
+                      <button type="button" class="guest-cta" id="btnProfileLogin">扫码或导入凭据登录</button>
+                    </div>
+                  </div>
+
+                  <div class="metro-menu">
+                    <button type="button" class="metro-menu-item" id="btnProfileSettings">
+                      <span class="metro-menu-label">设置</span>
+                      <span class="metro-menu-sub">外观、横屏顶栏、3D 翻页与关于</span>
+                    </button>
+                    <button type="button" class="metro-menu-item" data-toast="多账号与用途路由将在 Slice 2 接入">
+                      <span class="metro-menu-label">多账号与用途路由</span>
+                      <span class="metro-menu-sub"><span>主账号</span><span>推荐</span><span>历史</span><span>独立取流</span></span>
+                    </button>
+                    <button type="button" class="metro-menu-item" data-toast="系统生物识别与本地加密将在 Slice 2 接入">
+                      <span class="metro-menu-label">隐私锁与安全</span>
+                      <span class="metro-menu-sub"><span>系统生物识别</span><span>本地加密存储</span></span>
+                    </button>
+                    <button type="button" class="metro-menu-item" data-toast="zig-core 环形缓冲就绪，待连接真实网络流">
+                      <span class="metro-menu-label">底层引擎</span>
+                      <span class="metro-menu-sub"><span>zig-core 静态库</span><span>64 KiB 环形缓冲已就绪</span></span>
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+            </div>
+          </div>
+
+          <!-- Bottom Borderless Line-Only Inverted Search Bar (发现 tab ONLY) -->
+          <div class="bottom-search-dock" id="bottomSearchDock" data-no-swipe="true">
+            <div class="search-line-row" id="searchLineRow">
+              <button type="button" class="search-line-trigger" id="btnOpenSearch" aria-label="打开搜索">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" style="color: rgba(255,255,255,0.48); flex-shrink: 0;">
+                  <circle cx="7" cy="7" r="4.8" stroke="currentColor" stroke-width="1.5"/>
+                  <line x1="10.7" y1="10.7" x2="14.2" y2="14.2" stroke="currentColor" stroke-width="1.5"/>
+                </svg>
+                <span>搜索视频、番剧或 UP 主</span>
+              </button>
+              <button type="button" class="gear-btn" id="btnBottomSettings" aria-label="打开设置">
+                <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <circle cx="10" cy="10" r="2.8" stroke="currentColor" stroke-width="1.5"/>
+                  <path d="M10 2.6V4.5M10 15.5V17.4M2.6 10H4.5M15.5 10H17.4M4.8 4.8L6.1 6.1M13.9 13.9L15.2 15.2M15.2 4.8L13.9 6.1M6.1 13.9L4.8 15.2" stroke="currentColor" stroke-width="1.5"/>
+                </svg>
+              </button>
+            </div>
+            <div class="search-hairline" aria-hidden="true"></div>
+          </div>
+        </div>
+
+        <!-- Turnstile Layer B: Settings Page -->
+        <aside class="turnstile-settings" id="turnstileSettings" aria-label="设置" aria-hidden="true">
+          <div class="settings-topbar">
+            <button type="button" class="back-icon-btn" id="btnSettingsBack" aria-label="返回">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <polyline points="12.5,4.2 6.7,10 12.5,15.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter"/>
+              </svg>
+            </button>
+            <h1 class="settings-title">设置</h1>
+          </div>
+
+          <div class="settings-scroll">
+            <div class="settings-group">
+              <div class="settings-group-label">动效与手感</div>
+              <button type="button" class="setting-row" data-setting="turnstile3d" role="switch" aria-checked="true">
+                <span class="setting-copy">
+                  <span class="setting-name">Metro 3D 翻页动效</span>
+                  <span class="setting-desc" id="descTurnstile3d">利落可打断 3D Turnstile</span>
+                </span>
+                <span class="wp-switch is-on" id="swTurnstile3d"><span class="wp-switch-track"></span><span class="wp-switch-thumb"></span></span>
+              </button>
+
+              <button type="button" class="setting-row" data-setting="searchAutoHide" role="switch" aria-checked="true">
+                <span class="setting-copy">
+                  <span class="setting-name">底部搜索栏滚动隐显</span>
+                  <span class="setting-desc" id="descSearchAutoHide">上滑自动收起释放全屏</span>
+                </span>
+                <span class="wp-switch is-on" id="swSearchAutoHide"><span class="wp-switch-track"></span><span class="wp-switch-thumb"></span></span>
+              </button>
+            </div>
+
+            <div class="settings-group">
+              <div class="settings-group-label">播放器</div>
+              <button type="button" class="setting-row" data-setting="playerTopActions" role="switch" aria-checked="true">
+                <span class="setting-copy">
+                  <span class="setting-name">横屏顶栏外露互动</span>
+                  <span class="setting-desc" id="descPlayerTopActions">显示赞、币、藏、享</span>
+                </span>
+                <span class="wp-switch is-on" id="swPlayerTopActions"><span class="wp-switch-track"></span><span class="wp-switch-thumb"></span></span>
+              </button>
+            </div>
+
+            <div class="settings-group">
+              <div class="settings-group-label">系统与防误触</div>
+              <button type="button" class="setting-row" data-setting="doubleBackExit" role="switch" aria-checked="true">
+                <span class="setting-copy">
+                  <span class="setting-name">双击返回退出应用</span>
+                  <span class="setting-desc" id="descDoubleBackExit">2 秒确认窗防误触</span>
+                </span>
+                <span class="wp-switch is-on" id="swDoubleBackExit"><span class="wp-switch-track"></span><span class="wp-switch-thumb"></span></span>
+              </button>
+            </div>
+
+            <div class="settings-group">
+              <div class="settings-group-label">关于</div>
+              <div class="about-block">
+                <div class="about-brand-line">
+                  <strong>岚  Lan</strong>
+                  <span>v0.1.0</span>
+                </div>
+                <div class="about-spec">
+                  <span class="about-spec-k">包标识</span>
+                  <span class="about-spec-v">io.github.lan.mobile</span>
+                </div>
+                <div class="about-spec">
+                  <span class="about-spec-k">仓库地址</span>
+                  <span class="about-spec-v">https://github.com/Jay-Void-BA/lan</span>
+                </div>
+                <div class="about-license">
+                  <span>GNU GPL v3.0 开源</span>
+                  <span>协议参考 jay3-yy/BiliPai</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Search Overlay -->
+        <div class="overlay-sheet" id="searchOverlay" aria-label="搜索" aria-hidden="true">
+          <div class="sheet-header">
+            <span class="sheet-title">搜索</span>
+            <button type="button" class="chevron-close-btn" id="btnCloseSearch" aria-label="收起搜索">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <polyline points="4.5,7.5 10,13 15.5,7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/>
+              </svg>
+            </button>
+          </div>
+          <div class="search-overlay-input-wrap">
+            <div class="search-overlay-row">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" style="color: var(--cyan); flex-shrink: 0;">
+                <circle cx="7" cy="7" r="4.8" stroke="currentColor" stroke-width="1.5"/>
+                <line x1="10.7" y1="10.7" x2="14.2" y2="14.2" stroke="currentColor" stroke-width="1.5"/>
+              </svg>
+              <input type="text" class="search-overlay-input" id="searchInput" placeholder="搜索视频、番剧或 UP 主" autocomplete="off" spellcheck="false">
+              <button type="button" class="search-clear-btn" id="btnSearchClear" hidden>清除</button>
+            </div>
+          </div>
+          <div class="search-body" id="searchBody"></div>
+        </div>
+
+        <!-- Vertical Story Preview Overlay (竖屏) -->
+        <div class="overlay-sheet story-overlay" id="storyOverlay" aria-label="竖屏预览" aria-hidden="true">
+          <div class="story-media" id="storyMedia">
+            <img class="story-img" id="storyImg" alt="">
+            <div class="story-top-scrim">
+              <button type="button" class="back-icon-btn" id="btnCloseStory" aria-label="退出竖屏">
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <polyline points="12.5,4.2 6.7,10 12.5,15.8" stroke="currentColor" stroke-width="1.5"/>
+                </svg>
+              </button>
+              <div class="story-top-right">
+                <span>竖屏预览</span>
+                <span id="storyIndexLabel">1 / 3</span>
+              </div>
+            </div>
+            <div class="story-pager" id="storyPager"></div>
+            <div class="story-actions">
+              <button type="button" class="story-act-btn" id="btnStoryLike">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <path d="M12 20L4.8 12.8A4.6 4.6 0 0 1 11.3 6.3L12 7l.7-.7a4.6 4.6 0 1 1 6.5 6.5L12 20z"/>
+                </svg>
+                <span id="storyLikeCount">4.8万</span>
+              </button>
+              <button type="button" class="story-act-btn" id="btnStoryNext">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <polyline points="6,10 12,16 18,10"/>
+                </svg>
+                <span>下一条</span>
+              </button>
+            </div>
+            <div class="story-bottom-scrim">
+              <div class="story-up" id="storyUp"></div>
+              <div class="story-caption" id="storyCaption"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Video Preview Sheet -->
+        <div class="overlay-sheet" id="videoPreviewSheet" aria-label="视频预览" aria-hidden="true">
+          <div class="sheet-header">
+            <span class="sheet-title">播放预览</span>
+            <button type="button" class="chevron-close-btn" id="btnClosePreview" aria-label="收起预览">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <polyline points="4.5,7.5 10,13 15.5,7.5" stroke="currentColor" stroke-width="1.5"/>
+              </svg>
+            </button>
+          </div>
+          <div class="preview-body" id="previewBody"></div>
+        </div>
+
+        <!-- Login Note Sheet -->
+        <div class="overlay-sheet" id="loginSheet" aria-label="登录说明" aria-hidden="true">
+          <div class="sheet-header">
+            <span class="sheet-title">账号登录</span>
+            <button type="button" class="chevron-close-btn" id="btnCloseLogin" aria-label="收起登录">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <polyline points="4.5,7.5 10,13 15.5,7.5" stroke="currentColor" stroke-width="1.5"/>
+              </svg>
+            </button>
+          </div>
+          <div class="login-sheet-body">
+            <p>当前为 Slice 1 视觉与交互原型，不含联网凭据请求。下一阶段将在此接入 B 站扫码与本地加密凭据导入。</p>
+            <div class="login-routes">
+              <div class="login-route-item">
+                <strong>主账号扫码</strong>
+                <span>用于推荐流、追番、收藏与历史同步</span>
+              </div>
+              <div class="login-route-item">
+                <strong>独立取流路由</strong>
+                <span>可选将播放取流与个人记录分离，降低风控关联</span>
+              </div>
+            </div>
+            <button type="button" class="inline-cyan-btn" id="btnLoginSheetDone">返回浏览</button>
+          </div>
+        </div>
+
+        <!-- Exit Guard Toast -->
+        <div class="exit-toast" id="exitToast" role="status" aria-live="polite">
+          <div class="exit-toast-text" id="exitToastText">再按一次返回退出应用</div>
+          <div class="exit-toast-bar"><div class="exit-toast-fill" id="exitToastFill"></div></div>
+        </div>
+
+        <!-- Confirmed Exit Moment -->
+        <div class="exit-flash" id="exitFlash">
+          <strong>已安全拦截误触并确认退出</strong>
+          <span>正在回到 Slice 1 根页面</span>
+        </div>
+
+        <!-- Subtle Home Indicator (centered inside 24px bottom deadzone) -->
+        <div class="home-indicator" aria-hidden="true"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="studio-telemetry" id="studioTelemetry">
+    <span>Pivot <b id="telPivot">发现</b></span>
+    <span>Turnstile <b id="telTurnstile">idle 0.0°</b></span>
+    <span>Gesture <b id="telGesture">ready</b></span>
+    <span>FPS <b id="telFps">60</b></span>
+    <span class="tel-feedback" id="telFeedback"></span>
+  </footer>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* -------------------------------------------------------------
+     1. Deterministic Procedural Cinema-Mood Cover & Avatar Engine
+        Zero external images, 100% offline, sharp high-contrast tones
+     ------------------------------------------------------------- */
+  function hashSeed(str) {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function createRng(seed) {
+    let s = seed >>> 0;
+    return () => {
+      s = (s + 0x6D2B79F5) >>> 0;
+      let t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const artCache = new Map();
+
+  function addFilmGrain(ctx, w, h, rng, alpha) {
+    ctx.save();
+    for (let i = 0; i < 650; i++) {
+      const x = rng() * w;
+      const y = rng() * h;
+      const bright = rng() > 0.5 ? 255 : 0;
+      ctx.fillStyle = `rgba(${bright},${bright},${bright},${(rng() * alpha).toFixed(3)})`;
+      ctx.fillRect(x, y, 1.2, 1.2);
+    }
+    ctx.restore();
+  }
+
+  function addVignette(ctx, w, h, strength) {
+    const g = ctx.createRadialGradient(w * 0.5, h * 0.46, w * 0.18, w * 0.5, h * 0.5, w * 0.78);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(1, `rgba(0,0,0,${strength})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  function renderArt(theme, isPortrait = false) {
+    const key = `${theme}:${isPortrait ? 'p' : 'l'}`;
+    if (artCache.has(key)) return artCache.get(key);
+
+    const w = isPortrait ? 324 : 480;
+    const h = isPortrait ? 576 : 300;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    const rng = createRng(hashSeed(key));
+
+    // Base cinematic palettes & bespoke compositions
+    const drawSky = (c1, c2, c3) => {
+      const g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, c1);
+      g.addColorStop(0.55, c2);
+      g.addColorStop(1, c3);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    };
+
+    const drawGlow = (cx, cy, r, rgba0, rgba1) => {
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      g.addColorStop(0, rgba0);
+      g.addColorStop(1, rgba1);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    };
+
+    const drawBokeh = (count, colors, maxR) => {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (let i = 0; i < count; i++) {
+        const bx = rng() * w;
+        const by = rng() * h;
+        const br = 4 + rng() * maxR;
+        const col = colors[i % colors.length];
+        const g = ctx.createRadialGradient(bx, by, 0, bx, by, br);
+        g.addColorStop(0, col);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    };
+
+    switch (theme) {
+      case 'terminal-cyan': {
+        drawSky('#040910', '#081826', '#05080D');
+        drawGlow(w * 0.72, h * 0.35, w * 0.55, 'rgba(27,161,226,0.34)', 'rgba(0,0,0,0)');
+        ctx.strokeStyle = 'rgba(56,189,248,0.22)';
+        ctx.lineWidth = 1;
+        for (let y = 26; y < h; y += 22) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+        }
+        // Abstract ring buffer arcs
+        ctx.save();
+        ctx.translate(w * 0.62, h * 0.48);
+        for (let i = 0; i < 6; i++) {
+          ctx.beginPath();
+          ctx.arc(0, 0, 32 + i * 20, -0.6 + i * 0.3, 1.8 + i * 0.45);
+          ctx.strokeStyle = i === 3 ? 'rgba(56,189,248,0.92)' : `rgba(27,161,226,${0.18 + i * 0.08})`;
+          ctx.lineWidth = i === 3 ? 3 : 1.5;
+          ctx.stroke();
+        }
+        ctx.restore();
+        // Minimal terminal bars left
+        for (let i = 0; i < 7; i++) {
+          ctx.fillStyle = i % 3 === 0 ? 'rgba(56,189,248,0.72)' : 'rgba(220,235,248,0.26)';
+          ctx.fillRect(28, 68 + i * 22, 48 + rng() * 110, 4);
+        }
+        break;
+      }
+      case 'neon-rain': {
+        drawSky('#090A14', '#161124', '#08060D');
+        drawGlow(w * 0.32, h * 0.42, w * 0.42, 'rgba(229,57,53,0.42)', 'rgba(0,0,0,0)');
+        drawGlow(w * 0.72, h * 0.32, w * 0.44, 'rgba(27,161,226,0.38)', 'rgba(0,0,0,0)');
+        // Multi-tier cliff silhouette
+        ctx.fillStyle = '#07060B';
+        for (let i = 0; i < 9; i++) {
+          const bw = 42 + rng() * 44;
+          const bh = 80 + rng() * 150;
+          const bx = i * 52 - 10;
+          ctx.fillRect(bx, h * 0.72 - bh, bw, bh + 120);
+          for (let wy = h * 0.72 - bh + 12; wy < h * 0.68; wy += 14) {
+            for (let wx = bx + 6; wx < bx + bw - 8; wx += 11) {
+              if (rng() > 0.55) {
+                ctx.fillStyle = rng() > 0.32 ? 'rgba(255,176,84,0.78)' : 'rgba(56,189,248,0.72)';
+                ctx.fillRect(wx, wy, 5, 3);
+              }
+            }
+          }
+          ctx.fillStyle = '#07060B';
+        }
+        // Wet reflection streaks
+        for (let i = 0; i < 42; i++) {
+          const x = rng() * w;
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(229,115,90,0.16)' : 'rgba(56,189,248,0.16)';
+          ctx.fillRect(x, h * 0.72 + rng() * 40, 2 + rng() * 10, 40 + rng() * 60);
+        }
+        // Rain lines
+        ctx.strokeStyle = 'rgba(220,235,255,0.16)';
+        ctx.lineWidth = 0.8;
+        for (let i = 0; i < 70; i++) {
+          const rx = rng() * w;
+          const ry = rng() * h;
+          ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 8, ry + 32); ctx.stroke();
+        }
+        break;
+      }
+      case 'oled-macro': {
+        drawSky('#02060B', '#05111B', '#020408');
+        drawGlow(w * 0.5, h * 0.46, w * 0.85, 'rgba(27,161,226,0.44)', 'rgba(0,0,0,0)');
+        // Crisp subpixel RGB matrix fading into OLED edge
+        const step = 18;
+        for (let y = 30; y < h - 30; y += step) {
+          for (let x = 20; x < w - 20; x += step) {
+            const dist = Math.hypot((x - w * 0.5) / (w * 0.52), (y - h * 0.45) / (h * 0.46));
+            const a = Math.max(0, 1 - dist * 1.05);
+            if (a > 0.05) {
+              ctx.fillStyle = `rgba(235,72,68,${(a * 0.78).toFixed(2)})`;
+              ctx.fillRect(x, y, 3.2, 10);
+              ctx.fillStyle = `rgba(74,226,138,${(a * 0.72).toFixed(2)})`;
+              ctx.fillRect(x + 4.8, y, 3.2, 10);
+              ctx.fillStyle = `rgba(56,189,248,${(a * 0.92).toFixed(2)})`;
+              ctx.fillRect(x + 9.6, y, 3.2, 10);
+            }
+          }
+        }
+        break;
+      }
+      case 'ramen-warm': {
+        drawSky('#150D07', '#2E1A0D', '#0D0704');
+        drawGlow(w * 0.52, h * 0.56, w * 0.56, 'rgba(238,162,62,0.42)', 'rgba(0,0,0,0)');
+        drawGlow(w * 0.5, h * 0.24, w * 0.36, 'rgba(255,214,158,0.16)', 'rgba(0,0,0,0)');
+        // Soft atmospheric steam clouds (no stiff ribbons)
+        drawBokeh(10, ['rgba(255,232,202,0.11)', 'rgba(255,210,160,0.08)'], 62);
+        // Dark ceramic bowl outer body + subtle rim specular
+        const bowlG = ctx.createRadialGradient(w * 0.5, h * 0.62, 18, w * 0.5, h * 0.66, 162);
+        bowlG.addColorStop(0, '#E8AE52');
+        bowlG.addColorStop(0.58, '#A9611E');
+        bowlG.addColorStop(0.78, '#1B130F');
+        bowlG.addColorStop(1, '#090605');
+        ctx.fillStyle = bowlG;
+        ctx.beginPath();
+        ctx.ellipse(w * 0.5, h * 0.66, 156, 46, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,222,172,0.34)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.ellipse(w * 0.5, h * 0.645, 146, 38, 0, Math.PI * 1.08, Math.PI * 1.92);
+        ctx.stroke();
+        // Oil sheen & fine scallion specks
+        ctx.strokeStyle = 'rgba(255,244,216,0.28)';
+        ctx.lineWidth = 1.2;
+        for (let i = 0; i < 6; i++) {
+          ctx.beginPath();
+          ctx.ellipse(w * 0.36 + rng() * 140, h * 0.64 + (rng() - 0.5) * 20, 6 + rng() * 14, 2 + rng() * 3, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        for (let i = 0; i < 14; i++) {
+          ctx.fillStyle = i % 3 === 0 ? 'rgba(130,176,92,0.82)' : 'rgba(176,208,128,0.68)';
+          ctx.fillRect(w * 0.36 + rng() * 130, h * 0.625 + (rng() - 0.5) * 20, 5, 2.5);
+        }
+        // Subtle chopsticks resting on right rim
+        ctx.strokeStyle = '#18100C';
+        ctx.lineWidth = 4.2;
+        ctx.beginPath(); ctx.moveTo(w * 0.64, h * 0.58); ctx.lineTo(w * 1.02, h * 0.36); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(w * 0.67, h * 0.63); ctx.lineTo(w * 1.04, h * 0.43); ctx.stroke();
+        break;
+      }
+      case 'metro-geo': {
+        drawSky('#020408', '#040A12', '#000000');
+        drawGlow(w * 0.28, h * 0.35, w * 0.6, 'rgba(27,161,226,0.34)', 'rgba(0,0,0,0)');
+        // Geometric WP tile mosaic in monochrome cyan & slate
+        const tiles = [
+          [28, 36, 98, 98, '#1BA1E2'],
+          [134, 36, 206, 98, '#0D2638'],
+          [348, 36, 104, 98, '#13415E'],
+          [28, 142, 206, 122, '#0A1620'],
+          [242, 142, 98, 57, '#1BA1E2'],
+          [242, 207, 98, 57, '#183042'],
+          [348, 142, 104, 122, '#0E5B85']
+        ];
+        tiles.forEach(([x, y, tw, th, col], idx) => {
+          ctx.fillStyle = col;
+          ctx.fillRect(x, y, tw, th);
+          if (idx === 0 || idx === 4) {
+            ctx.fillStyle = 'rgba(255,255,255,0.22)';
+            ctx.fillRect(x + 12, y + th - 16, tw * 0.45, 3);
+          }
+        });
+        break;
+      }
+      case 'iceland-dawn': {
+        drawSky('#0F1E33', '#3D5B78', '#B8846D');
+        drawGlow(w * 0.56, h * 0.58, w * 0.5, 'rgba(255,192,140,0.48)', 'rgba(0,0,0,0)');
+        // Layered glacier ridges
+        const ridges = [
+          ['#24394E', 0.58, 42],
+          ['#162433', 0.66, 30],
+          ['#0B1119', 0.75, 16]
+        ];
+        ridges.forEach(([col, base, amp]) => {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(0, h);
+          for (let x = 0; x <= w; x += 28) {
+            ctx.lineTo(x, h * base - Math.sin(x * 0.015 + base * 12) * amp - rng() * 18);
+          }
+          ctx.lineTo(w, h);
+          ctx.closePath();
+          ctx.fill();
+        });
+        // Frozen water shimmer
+        ctx.fillStyle = 'rgba(255,212,175,0.18)';
+        for (let i = 0; i < 24; i++) {
+          ctx.fillRect(w * 0.35 + rng() * 150, h * 0.78 + i * 2.5, 22 + rng() * 48, 1.3);
+        }
+        break;
+      }
+      case 'tokyo-night': {
+        drawSky('#070914', '#11162B', '#090B12');
+        drawBokeh(28, ['rgba(255,120,88,0.42)', 'rgba(56,189,248,0.4)', 'rgba(255,220,140,0.34)'], 34);
+        // Diagonal train window frame
+        ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(18, 22, w - 36, h - 44);
+        // Motion speed streaks
+        for (let i = 0; i < 36; i++) {
+          const ly = h * 0.32 + rng() * h * 0.45;
+          ctx.fillStyle = i % 3 === 0 ? 'rgba(255,112,86,0.35)' : 'rgba(56,189,248,0.28)';
+          ctx.fillRect(rng() * w, ly, 42 + rng() * 120, 2);
+        }
+        break;
+      }
+      case 'bw-street': {
+        drawSky('#1D1F22', '#494C52', '#111214');
+        // High-contrast shaft of sunlight
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.beginPath();
+        ctx.moveTo(w * 0.25, 0); ctx.lineTo(w * 0.62, 0);
+        ctx.lineTo(w * 0.88, h); ctx.lineTo(w * 0.42, h);
+        ctx.closePath(); ctx.fill();
+        // Zebra crosswalk perspective
+        ctx.fillStyle = 'rgba(240,242,245,0.72)';
+        for (let i = 0; i < 6; i++) {
+          ctx.beginPath();
+          const t = 0.08 + i * 0.16;
+          ctx.moveTo(w * t, h * 0.62);
+          ctx.lineTo(w * (t + 0.07), h * 0.62);
+          ctx.lineTo(w * (t + 0.12) - 40 + i * 18, h);
+          ctx.lineTo(w * t - 55 + i * 18, h);
+          ctx.closePath(); ctx.fill();
+        }
+        // Solitary silhouette
+        ctx.fillStyle = '#090A0B';
+        ctx.fillRect(w * 0.56, h * 0.44, 14, 52);
+        ctx.beginPath(); ctx.arc(w * 0.56 + 7, h * 0.42, 6.5, 0, Math.PI * 2); ctx.fill();
+        break;
+      }
+      case 'studio-key': {
+        drawSky('#090B0E', '#181C22', '#07080A');
+        drawGlow(w * 0.24, h * 0.34, w * 0.52, 'rgba(255,214,158,0.44)', 'rgba(0,0,0,0)');
+        drawGlow(w * 0.82, h * 0.45, w * 0.38, 'rgba(27,161,226,0.34)', 'rgba(0,0,0,0)');
+        // Softbox beam + tripod lines
+        ctx.fillStyle = 'rgba(255,232,196,0.12)';
+        ctx.beginPath(); ctx.moveTo(42, 24); ctx.lineTo(138, 60); ctx.lineTo(360, h); ctx.lineTo(40, h); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(w * 0.54, h * 0.5, 42, 0.2, Math.PI * 1.4); ctx.stroke();
+        break;
+      }
+      case 'watch-macro': {
+        drawSky('#0A0B0D', '#181A1E', '#060708');
+        drawGlow(w * 0.5, h * 0.5, w * 0.42, 'rgba(218,176,96,0.28)', 'rgba(0,0,0,0)');
+        ctx.save();
+        ctx.translate(w * 0.5, h * 0.5);
+        for (let r = 24; r <= 112; r += 22) {
+          ctx.strokeStyle = r === 68 ? 'rgba(222,182,102,0.78)' : 'rgba(255,255,255,0.24)';
+          ctx.lineWidth = r === 68 ? 2.2 : 1;
+          ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+        }
+        // Tick teeth
+        for (let a = 0; a < Math.PI * 2; a += Math.PI / 18) {
+          ctx.strokeStyle = 'rgba(235,205,140,0.42)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * 68, Math.sin(a) * 68);
+          ctx.lineTo(Math.cos(a) * 78, Math.sin(a) * 78);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(54, -44); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-34, -22); ctx.stroke();
+        ctx.restore();
+        break;
+      }
+      case 'cloud-rail': {
+        drawSky('#132A48', '#4F7BA6', '#D9B99B');
+        drawGlow(w * 0.72, h * 0.28, w * 0.46, 'rgba(255,232,196,0.45)', 'rgba(0,0,0,0)');
+        // Cloud billows
+        ctx.fillStyle = 'rgba(242,244,248,0.68)';
+        for (let i = 0; i < 16; i++) {
+          ctx.beginPath(); ctx.arc(rng() * w, h * 0.56 + rng() * 36, 26 + rng() * 48, 0, Math.PI * 2); ctx.fill();
+        }
+        // High-speed rail viaduct cutting through clouds
+        ctx.fillStyle = '#18222F';
+        ctx.beginPath(); ctx.moveTo(0, h * 0.74); ctx.lineTo(w, h * 0.5); ctx.lineTo(w, h * 0.54); ctx.lineTo(0, h * 0.8); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#E8EEF5';
+        ctx.beginPath(); ctx.moveTo(w * 0.22, h * 0.69); ctx.lineTo(w * 0.76, h * 0.545); ctx.lineTo(w * 0.76, h * 0.56); ctx.lineTo(w * 0.22, h * 0.715); ctx.closePath(); ctx.fill();
+        break;
+      }
+      case 'stage-amber': {
+        drawSky('#090707', '#261409', '#070504');
+        drawGlow(w * 0.3, h * 0.2, w * 0.6, 'rgba(255,152,60,0.44)', 'rgba(0,0,0,0)');
+        drawGlow(w * 0.75, h * 0.3, w * 0.45, 'rgba(27,161,226,0.22)', 'rgba(0,0,0,0)');
+        // Diagonal stage spotlights
+        for (let i = 0; i < 4; i++) {
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(255,190,110,0.12)' : 'rgba(255,232,190,0.08)';
+          ctx.beginPath();
+          ctx.moveTo(40 + i * 110, 0);
+          ctx.lineTo(75 + i * 110, 0);
+          ctx.lineTo(220 + i * 65, h);
+          ctx.lineTo(60 + i * 65, h);
+          ctx.closePath(); ctx.fill();
+        }
+        break;
+      }
+      case 'moss-rain': {
+        drawSky('#0B160F', '#192F21', '#070D09');
+        drawGlow(w * 0.5, h * 0.36, w * 0.58, 'rgba(130,206,142,0.26)', 'rgba(0,0,0,0)');
+        // Stone stepping slabs
+        ctx.fillStyle = 'rgba(24,28,26,0.88)';
+        for (let i = 0; i < 5; i++) {
+          ctx.beginPath(); ctx.ellipse(w * 0.5 + (i % 2 === 0 ? -18 : 24), h * 0.22 + i * 96, 62, 22, 0.1, 0, Math.PI * 2); ctx.fill();
+        }
+        drawBokeh(18, ['rgba(160,235,175,0.24)', 'rgba(220,255,220,0.18)'], 28);
+        break;
+      }
+      case 'desk-alu': {
+        drawSky('#101317', '#1C222A', '#0C0E12');
+        drawGlow(w * 0.5, h * 0.44, w * 0.45, 'rgba(27,161,226,0.22)', 'rgba(0,0,0,0)');
+        // Clean anodized monitor silhouette
+        ctx.fillStyle = '#07080A';
+        ctx.fillRect(w * 0.16, h * 0.18, w * 0.68, h * 0.48);
+        ctx.strokeStyle = 'rgba(255,255,255,0.26)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(w * 0.16, h * 0.18, w * 0.68, h * 0.48);
+        ctx.fillStyle = '#252D38';
+        ctx.fillRect(w * 0.47, h * 0.66, w * 0.06, h * 0.14);
+        ctx.fillStyle = '#2E3642';
+        ctx.fillRect(0, h * 0.8, w, h * 0.2);
+        break;
+      }
+      case 'ocean-compass': {
+        drawSky('#081520', '#122B3F', '#071018');
+        drawGlow(w * 0.6, h * 0.38, w * 0.46, 'rgba(232,190,118,0.28)', 'rgba(0,0,0,0)');
+        ctx.save();
+        ctx.translate(w * 0.5, h * 0.5);
+        ctx.strokeStyle = 'rgba(232,198,132,0.5)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(0, 0, 88, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, 0, 62, 0, Math.PI * 2); ctx.stroke();
+        for (let i = 0; i < 8; i++) {
+          const a = i * Math.PI / 4;
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * 88, Math.sin(a) * 88); ctx.stroke();
+        }
+        ctx.restore();
+        break;
+      }
+      case 'coffee-pour': {
+        drawSky('#150E0A', '#2B1B12', '#0D0805');
+        drawGlow(w * 0.54, h * 0.45, w * 0.42, 'rgba(218,148,78,0.38)', 'rgba(0,0,0,0)');
+        // Gooseneck thin stream
+        ctx.strokeStyle = 'rgba(235,172,102,0.8)';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(w * 0.52, h * 0.12); ctx.quadraticCurveTo(w * 0.5, h * 0.42, w * 0.5, h * 0.72); ctx.stroke();
+        ctx.fillStyle = '#181412';
+        ctx.beginPath(); ctx.moveTo(w * 0.3, h * 0.56); ctx.lineTo(w * 0.7, h * 0.56); ctx.lineTo(w * 0.58, h * 0.86); ctx.lineTo(w * 0.42, h * 0.86); ctx.closePath(); ctx.fill();
+        break;
+      }
+      case 'otaru-blue': {
+        drawSky('#08172E', '#13325C', '#0A1A32');
+        drawGlow(w * 0.32, h * 0.54, w * 0.32, 'rgba(255,188,108,0.4)', 'rgba(0,0,0,0)');
+        // Canal reflection + snowy bank
+        ctx.fillStyle = 'rgba(220,235,255,0.42)';
+        ctx.fillRect(0, h * 0.54, w, 12);
+        for (let i = 0; i < 6; i++) {
+          const lx = 44 + i * 74;
+          ctx.fillStyle = 'rgba(255,204,132,0.92)';
+          ctx.beginPath(); ctx.arc(lx, h * 0.48, 3.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = 'rgba(255,188,108,0.22)';
+          ctx.fillRect(lx - 4, h * 0.56, 8, h * 0.32);
+        }
+        break;
+      }
+      case 'wood-diffuser': {
+        drawSky('#14100D', '#261D16', '#0E0B08');
+        // Acoustic skyline diffuser blocks
+        const cols = 14;
+        const cw = (w - 40) / cols;
+        for (let i = 0; i < cols; i++) {
+          const tone = 36 + Math.floor(rng() * 58);
+          ctx.fillStyle = `rgb(${tone + 48},${tone + 26},${tone + 8})`;
+          const bh = 90 + rng() * 140;
+          ctx.fillRect(20 + i * cw, h * 0.5 - bh * 0.5, cw - 3, bh);
+        }
+        break;
+      }
+      case 'circuit-dark': {
+        drawSky('#040A0C', '#08181D', '#030709');
+        drawGlow(w * 0.65, h * 0.5, w * 0.44, 'rgba(27,161,226,0.34)', 'rgba(0,0,0,0)');
+        ctx.strokeStyle = 'rgba(56,189,248,0.42)';
+        ctx.lineWidth = 1.4;
+        for (let i = 0; i < 20; i++) {
+          const sx = rng() * w;
+          const sy = rng() * h;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx + 60, sy);
+          ctx.lineTo(sx + 80, sy + (rng() > 0.5 ? 30 : -30));
+          ctx.stroke();
+        }
+        break;
+      }
+      case 'dune-ochre': {
+        drawSky('#3B2A1A', '#8D6239', '#24180F');
+        drawGlow(w * 0.72, h * 0.34, w * 0.44, 'rgba(245,204,142,0.38)', 'rgba(0,0,0,0)');
+        ctx.fillStyle = '#B88450';
+        ctx.beginPath(); ctx.moveTo(0, h * 0.68); ctx.quadraticCurveTo(w * 0.35, h * 0.44, w, h * 0.7); ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#6E4524';
+        ctx.beginPath(); ctx.moveTo(0, h * 0.78); ctx.quadraticCurveTo(w * 0.62, h * 0.52, w, h * 0.76); ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fill();
+        break;
+      }
+      case 'anime-sky': {
+        drawSky('#0F4A92', '#3986CC', '#BFDDF5');
+        // Towering crisp cumulonimbus silhouettes
+        ctx.fillStyle = '#FFFFFF';
+        for (let i = 0; i < 14; i++) {
+          ctx.beginPath(); ctx.arc(w * 0.14 + i * 28, h * 0.72 - Math.sin(i * 0.35) * 82, 34 + rng() * 32, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = '#9BC2E5';
+        ctx.fillRect(0, h * 0.82, w, h * 0.2);
+        break;
+      }
+      case 'cello-shadow': {
+        drawSky('#0D0807', '#24120D', '#080504');
+        drawGlow(w * 0.46, h * 0.48, w * 0.38, 'rgba(196,98,52,0.44)', 'rgba(0,0,0,0)');
+        ctx.strokeStyle = 'rgba(255,216,178,0.68)';
+        ctx.lineWidth = 1;
+        for (let i = 0; i < 4; i++) {
+          ctx.beginPath(); ctx.moveTo(w * 0.44 + i * 10, 0); ctx.lineTo(w * 0.49 + i * 6, h); ctx.stroke();
+        }
+        break;
+      }
+      case 'swiss-grid': {
+        ctx.fillStyle = '#0D0E10';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+        for (let x = 24; x < w; x += 48) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+        for (let y = 24; y < h; y += 48) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+        ctx.fillStyle = '#1BA1E2';
+        ctx.fillRect(72, 72, 96, 144);
+        ctx.fillStyle = '#F3F5F8';
+        ctx.fillRect(216, 72, 144, 48);
+        ctx.fillRect(216, 144, 96, 96);
+        break;
+      }
+      case 'concrete-slit': {
+        drawSky('#1D2024', '#31363D', '#101214');
+        // Razor diagonal light cross
+        ctx.fillStyle = '#F5F7FA';
+        ctx.fillRect(w * 0.48, h * 0.14, 14, h * 0.68);
+        ctx.fillRect(w * 0.28, h * 0.36, w * 0.44, 12);
+        // Floor reflection
+        ctx.fillStyle = 'rgba(255,255,255,0.14)';
+        ctx.beginPath(); ctx.moveTo(w * 0.48, h * 0.82); ctx.lineTo(w * 0.51, h * 0.82); ctx.lineTo(w * 0.86, h); ctx.lineTo(w * 0.32, h); ctx.closePath(); ctx.fill();
+        break;
+      }
+      case 'culinary-slate': {
+        drawSky('#111417', '#1E2329', '#0B0D0F');
+        drawGlow(w * 0.5, h * 0.48, w * 0.42, 'rgba(235,98,74,0.34)', 'rgba(0,0,0,0)');
+        ctx.fillStyle = '#181C20';
+        ctx.beginPath(); ctx.arc(w * 0.5, h * 0.52, 98, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#C94D3B';
+        ctx.beginPath(); ctx.ellipse(w * 0.5, h * 0.52, 48, 28, -0.25, 0, Math.PI * 2); ctx.fill();
+        break;
+      }
+      case 'deep-cosmos': {
+        drawSky('#03040A', '#0C1226', '#04050B');
+        drawGlow(w * 0.42, h * 0.48, w * 0.46, 'rgba(130,90,220,0.28)', 'rgba(0,0,0,0)');
+        drawGlow(w * 0.66, h * 0.38, w * 0.38, 'rgba(27,161,226,0.32)', 'rgba(0,0,0,0)');
+        for (let i = 0; i < 120; i++) {
+          ctx.fillStyle = `rgba(255,255,255,${(0.2 + rng() * 0.8).toFixed(2)})`;
+          ctx.fillRect(rng() * w, rng() * h, rng() > 0.9 ? 2.2 : 1.1, rng() > 0.9 ? 2.2 : 1.1);
+        }
+        break;
+      }
+      case 'live-code': {
+        drawSky('#050A0E', '#0B1A24', '#04070A');
+        drawGlow(w * 0.5, h * 0.5, w * 0.52, 'rgba(27,161,226,0.26)', 'rgba(0,0,0,0)');
+        for (let i = 0; i < 11; i++) {
+          ctx.fillStyle = i === 4 ? 'rgba(229,57,53,0.72)' : 'rgba(56,189,248,0.44)';
+          ctx.fillRect(36 + (i % 3) * 14, 34 + i * 21, 56 + rng() * 190, 3);
+        }
+        break;
+      }
+      case 'live-vinyl': {
+        drawSky('#0E0A08', '#1D140E', '#080605');
+        drawGlow(w * 0.5, h * 0.5, w * 0.42, 'rgba(229,120,64,0.24)', 'rgba(0,0,0,0)');
+        ctx.save(); ctx.translate(w * 0.5, h * 0.52);
+        for (let r = 34; r <= 118; r += 8) {
+          ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+          ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+        }
+        ctx.fillStyle = '#C9442D';
+        ctx.beginPath(); ctx.arc(0, 0, 28, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#080605';
+        ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        break;
+      }
+      case 'live-street': {
+        drawSky('#2A1A14', '#74422B', '#140E0C');
+        drawGlow(w * 0.5, h * 0.48, w * 0.52, 'rgba(255,194,122,0.5)', 'rgba(0,0,0,0)');
+        // Old town facades framing sunset alley
+        ctx.fillStyle = '#1B110E';
+        ctx.fillRect(0, h * 0.14, w * 0.25, h * 0.86);
+        ctx.fillRect(w * 0.74, h * 0.08, w * 0.26, h * 0.92);
+        // Subtle warm lit balcony windows
+        ctx.fillStyle = 'rgba(255,204,132,0.56)';
+        ctx.fillRect(34, h * 0.36, 22, 34);
+        ctx.fillRect(70, h * 0.36, 22, 34);
+        ctx.fillRect(w - 88, h * 0.28, 24, 38);
+        ctx.fillStyle = 'rgba(255,188,108,0.18)';
+        ctx.beginPath(); ctx.moveTo(w * 0.25, h * 0.68); ctx.lineTo(w * 0.74, h * 0.68); ctx.lineTo(w * 0.9, h); ctx.lineTo(w * 0.08, h); ctx.closePath(); ctx.fill();
+        break;
+      }
+      case 'live-pixel': {
+        drawSky('#0B0B16', '#1B1430', '#090912');
+        const cols = ['#1BA1E2', '#E53935', '#F3F5F8', '#38BDF8', '#4F46E5'];
+        for (let i = 0; i < 64; i++) {
+          ctx.fillStyle = cols[i % cols.length];
+          ctx.globalAlpha = 0.25 + rng() * 0.55;
+          ctx.fillRect(Math.floor(rng() * 20) * 24, Math.floor(rng() * 12) * 24, 22, 22);
+        }
+        ctx.globalAlpha = 1;
+        break;
+      }
+      case 'live-cyber': {
+        drawSky('#060812', '#170B24', '#04060D');
+        drawGlow(w * 0.25, h * 0.4, w * 0.48, 'rgba(56,189,248,0.36)', 'rgba(0,0,0,0)');
+        drawGlow(w * 0.78, h * 0.36, w * 0.42, 'rgba(229,57,53,0.32)', 'rgba(0,0,0,0)');
+        for (let x = 0; x < w; x += 48) {
+          ctx.fillStyle = '#07080F';
+          ctx.fillRect(x, 60 + rng() * 110, 36, h);
+        }
+        break;
+      }
+      case 'live-study': {
+        drawSky('#0E0C0A', '#1E1711', '#090706');
+        drawGlow(w * 0.62, h * 0.42, w * 0.48, 'rgba(255,212,148,0.46)', 'rgba(0,0,0,0)');
+        // Warm desk lamp cone
+        ctx.fillStyle = 'rgba(255,224,174,0.11)';
+        ctx.beginPath(); ctx.moveTo(w * 0.66, h * 0.22); ctx.lineTo(w * 0.74, h * 0.22); ctx.lineTo(w * 0.94, h * 0.74); ctx.lineTo(w * 0.3, h * 0.74); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.46)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(w * 0.84, h * 0.72); ctx.lineTo(w * 0.8, h * 0.34); ctx.lineTo(w * 0.69, h * 0.22); ctx.stroke();
+        ctx.fillStyle = '#1C1713';
+        ctx.fillRect(0, h * 0.72, w, h * 0.28);
+        // Open notebook pages catching tungsten glow
+        ctx.fillStyle = 'rgba(245,232,210,0.68)';
+        ctx.beginPath(); ctx.moveTo(w * 0.32, h * 0.72); ctx.lineTo(w * 0.58, h * 0.7); ctx.lineTo(w * 0.64, h * 0.8); ctx.lineTo(w * 0.26, h * 0.82); ctx.closePath(); ctx.fill();
+        break;
+      }
+      case 'live-vocal': {
+        drawSky('#070B18', '#14234A', '#050812');
+        drawGlow(w * 0.5, h * 0.46, w * 0.54, 'rgba(56,189,248,0.48)', 'rgba(0,0,0,0)');
+        drawBokeh(20, ['rgba(56,189,248,0.42)', 'rgba(255,255,255,0.28)'], 30);
+        break;
+      }
+      case 'live-cinema': {
+        drawSky('#090A0D', '#191C22', '#060708');
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        ctx.beginPath(); ctx.moveTo(0, h * 0.2); ctx.lineTo(w, h * 0.08); ctx.lineTo(w, h * 0.92); ctx.lineTo(0, h * 0.4); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, w, 34);
+        ctx.fillRect(0, h - 34, w, 34);
+        break;
+      }
+      default: {
+        drawSky('#0B0E14', '#162434', '#080A0E');
+        drawGlow(w * 0.5, h * 0.45, w * 0.5, 'rgba(27,161,226,0.28)', 'rgba(0,0,0,0)');
+      }
+    }
+
+    addFilmGrain(ctx, w, h, rng, 0.06);
+    addVignette(ctx, w, h, 0.34);
+
+    const url = canvas.toDataURL('image/jpeg', 0.85);
+    artCache.set(key, url);
+    return url;
+  }
+
+  function renderAvatar(label, bgHex, accentHex) {
+    const key = `av:${label}:${bgHex}`;
+    if (artCache.has(key)) return artCache.get(key);
+    const canvas = document.createElement('canvas');
+    canvas.width = 96;
+    canvas.height = 96;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = bgHex;
+    ctx.fillRect(0, 0, 96, 96);
+    ctx.fillStyle = accentHex;
+    ctx.fillRect(0, 88, 96, 8);
+    ctx.fillStyle = '#F3F5F8';
+    ctx.font = '300 38px "Noto Sans SC", "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label.slice(0, 1), 48, 46);
+    const url = canvas.toDataURL('image/png');
+    artCache.set(key, url);
+    return url;
+  }
+
+  /* -------------------------------------------------------------
+     2. Realistic Offline Chinese Bilibili Demo Datasets
+        Zero middle-dots (U+00B7) anywhere!
+     ------------------------------------------------------------- */
+  const FEEDS = {
+    rec: [
+      { id: 'r1', title: '从零写一个无 GC 视频播放器渲染器：环形缓冲与零拷贝实践', up: '林墨工坊', views: '381.3万', duration: '29:33', art: 'terminal-cyan' },
+      { id: 'r2', title: '暴雨夜穿越重庆洪崖洞，8K 手持低感实拍无配乐', up: '夜行影像', views: '126.8万', duration: '14:08', art: 'neon-rain' },
+      { id: 'r3', title: '三秒看懂 OLED 纯黑像素为什么真的省电', up: '极光硬件实验室', views: '64.2万', duration: '01:42', art: 'oled-macro', portrait: true },
+      { id: 'r4', title: '一碗只放盐和猪油的阳春面，老店熬高汤的四个细节', up: '灶台手记', views: '218.5万', duration: '11:24', art: 'ramen-warm' },
+      { id: 'r5', title: '重访 2010 年的 Windows Phone：动态磁贴与字体的克制', up: '设计档案馆', views: '94.7万', duration: '22:15', art: 'metro-geo' },
+      { id: 'r6', title: '冰岛无人区冬季环岛，单反延时摄影 4 年精选', up: '北纬六十六度', views: '412.0万', duration: '08:47', art: 'iceland-dawn' },
+      { id: 'r7', title: '东京新宿深夜电车窗外，胶片色散实录', up: '胶片随手记', views: '53.1万', duration: '00:58', art: 'tokyo-night', portrait: true },
+      { id: 'r8', title: '为什么经典黑白电影的灰阶比 HDR 更有立体感', up: '光影语法', views: '78.9万', duration: '18:52', art: 'bw-street' },
+      { id: 'r9', title: '用三盏二手台灯搭出纪录片质感人物布光', up: '摄影师阿舟', views: '163.4万', duration: '16:05', art: 'studio-key' },
+      { id: 'r10', title: '拆解百年机械表擒纵结构：每秒八次振动的秩序', up: '精密造物', views: '289.2万', duration: '24:31', art: 'watch-macro' }
+    ],
+    hot: [
+      { id: 'h1', title: '实拍 120 帧高铁穿透云海，从西安到成都的三小时', up: '铁道纪行', views: '540.6万', duration: '12:40', art: 'cloud-rail' },
+      { id: 'h2', title: '当交响乐团遇上老式合成器：现场一镜到底录音', up: '声场电台', views: '312.4万', duration: '09:18', art: 'stage-amber' },
+      { id: 'h3', title: '雨后青苔庭院与一只路过的黑猫', up: '庭院慢镜头', views: '188.0万', duration: '01:15', art: 'moss-rain', portrait: true },
+      { id: 'h4', title: '极简桌面改造：把线缆藏进铝合金立柱的全过程', up: '桌面力学', views: '145.9万', duration: '15:26', art: 'desk-alu' },
+      { id: 'h5', title: '百年航海钟的误差控制：没有卫星如何测定经度', up: '航海博物志', views: '203.7万', duration: '27:49', art: 'ocean-compass' },
+      { id: 'h6', title: '手冲浅烘埃塞俄比亚，水温 89 度与 93 度盲测对比', up: '咖啡校准', views: '87.3万', duration: '10:12', art: 'coffee-pour' },
+      { id: 'h7', title: '深冬北海道小樽运河，蓝调时刻 30 分钟长曝光', up: '雪国行者', views: '264.1万', duration: '07:55', art: 'otaru-blue' },
+      { id: 'h8', title: '在 18 平米老房子里做了一面完整声学扩散墙', up: '空间声学社', views: '119.5万', duration: '19:04', art: 'wood-diffuser' }
+    ],
+    cat: [
+      { id: 'c1', title: 'Rust 与 Zig 静态库混编移动端的避坑清单', up: '系统编译课', views: '42.8万', duration: '31:20', art: 'circuit-dark' },
+      { id: 'c2', title: '敦煌壁画修复师的一天：毫厘之间的矿彩与时间', up: '敦煌纪录', views: '176.2万', duration: '26:10', art: 'dune-ochre' },
+      { id: 'c3', title: '新海诚式云层透视分析：蓝天高光的三个阶梯', up: '动画分镜局', views: '134.0万', duration: '14:36', art: 'anime-sky' },
+      { id: 'c4', title: '贝多芬晚期弦乐四重奏：旋律突然碎裂又重构', up: '室内乐夜话', views: '61.5万', duration: '38:15', art: 'cello-shadow' },
+      { id: 'c5', title: '瑞士国际主义海报 70 年：网格系统如何约束噪音', up: '字体排印志', views: '89.4万', duration: '17:44', art: 'swiss-grid' },
+      { id: 'c6', title: '清水混凝土光影：光缝的精确角度测量', up: '建筑断面', views: '152.3万', duration: '21:07', art: 'concrete-slit' },
+      { id: 'c7', title: '潮汕生腌与低温慢煮：鲜味分子的时间窗口', up: '风味实验室', views: '108.6万', duration: '13:29', art: 'culinary-slate' },
+      { id: 'c8', title: '韦伯望远镜深空光谱：红移暴露百亿年前的星光', up: '天体观察员', views: '221.9万', duration: '25:18', art: 'deep-cosmos' }
+    ],
+    live: [
+      { id: 'l1', title: '深夜代码马拉松：重构跨平台渲染管线', up: '写代码的老周', viewers: '2.4万', area: '科技', live: true, art: 'live-code' },
+      { id: 'l2', title: '雨声电台：黑胶唱片 24 小时连播', up: '黑胶夜航', viewers: '1.8万', area: '音乐', live: true, art: 'live-vinyl' },
+      { id: 'l3', title: '塞维利亚城市街景漫游 4K 稳定器直出', up: '行走的画框', viewers: '9642', area: '户外', live: true, art: 'live-street' },
+      { id: 'l4', title: '独立游戏像素美术实时绘制与调色', up: '像素工坊', viewers: '1.1万', area: '绘画', live: true, art: 'live-pixel' },
+      { id: 'l5', title: '赛博朋克 2077 最高画质无 HUD 漫游', up: '夜之城司机', viewers: '4.7万', area: '游戏', live: true, art: 'live-cyber' },
+      { id: 'l6', title: '凌晨自习室：番茄钟 50 / 10 静音陪伴', up: '灯下书桌', viewers: '3.2万', area: '学习', live: true, art: 'live-study' },
+      { id: 'l7', title: '虚拟歌姬深夜清唱专场：纯钢琴伴奏', up: '星汐', viewers: '6.3万', area: '虚拟主播', live: true, art: 'live-vocal' },
+      { id: 'l8', title: '经典科幻动画修复版夜间放映室', up: '胶片放映厅', viewers: '2.9万', area: '放映厅', live: true, art: 'live-cinema' }
+    ]
+  };
+
+  const ALL_VIDEOS = [...FEEDS.rec, ...FEEDS.hot, ...FEEDS.cat, ...FEEDS.live];
+
+  const STORIES = [
+    { id: 's1', up: '@极光硬件实验室', caption: '三秒看懂 OLED 纯黑像素为什么真的省电：关闭发光层后功耗趋近零。', likes: '4.8万', art: 'oled-macro' },
+    { id: 's2', up: '@胶片随手记', caption: '东京新宿深夜电车窗外，雨珠把钠灯拉成一道青橙色色散。', likes: '3.1万', art: 'tokyo-night' },
+    { id: 's3', up: '@庭院慢镜头', caption: '雨后青苔庭院，静下来听 60 秒檐角滴水声。', likes: '6.2万', art: 'moss-rain' }
+  ];
+
+  const FOLLOWING_UPS = [
+    { name: '林墨工坊', bg: '#13202E', accent: '#1BA1E2', live: true },
+    { name: '设计档案', bg: '#1A1C24', accent: '#38BDF8', live: false },
+    { name: '夜行影像', bg: '#201319', accent: '#E53935', live: true },
+    { name: '光影语法', bg: '#1C1D20', accent: '#8E99A8', live: false },
+    { name: '北纬66', bg: '#152534', accent: '#62A8DC', live: false },
+    { name: '灶台手记', bg: '#2A1B12', accent: '#D98E46', live: false }
+  ];
+
+  const DYNAMIC_POSTS = [
+    {
+      author: '林墨工坊', time: '28 分钟前', bg: '#13202E', accent: '#1BA1E2',
+      note: '这一期把播放器环形缓冲从锁队列改成无锁单生产单消费，帧率抖动直接降到 0.4ms 以内。',
+      video: FEEDS.rec[0]
+    },
+    {
+      author: '设计档案馆', time: '2 小时前', bg: '#1A1C24', accent: '#38BDF8',
+      note: '重新翻看 Lumia 920 的 Pivot 与 Turnstile 手感，克制字阶和纯黑底色在十年后依然犀利。',
+      video: FEEDS.rec[4]
+    },
+    {
+      author: '夜行影像', time: '昨天 23:18', bg: '#201319', accent: '#E53935',
+      note: '暴雨刚过，全片保留原生雨声与远景霓虹反射，没有加背景音乐。',
+      video: FEEDS.rec[1]
+    },
+    {
+      author: '建筑断面', time: '3 天前', bg: '#1D2024', accent: '#9DA7B3',
+      note: '同一道光缝在冬至和夏至正午投影差了 1.4 米。',
+      video: FEEDS.cat[5]
+    }
+  ];
+
+  const LIBRARY_DATA = {
+    history: [
+      { ...FEEDS.rec[0], progress: 68, extra: '观看到 20:06' },
+      { ...FEEDS.rec[4], progress: 41, extra: '观看到 09:07' },
+      { ...FEEDS.hot[0], progress: 92, extra: '已看完 92%' },
+      { ...FEEDS.cat[1], progress: 24, extra: '观看到 06:18' },
+      { ...FEEDS.rec[5], progress: 15, extra: '昨天观看' }
+    ],
+    bangumi: [
+      { ...FEEDS.cat[2], progress: 50, extra: '更新至第 12 话' },
+      { ...FEEDS.cat[7], progress: 80, extra: '看到第 4 集' },
+      { ...FEEDS.live[7], progress: 35, extra: '典藏修复 4K' },
+      { ...FEEDS.rec[7], progress: 100, extra: '全集已看完' }
+    ],
+    fav: [
+      { ...FEEDS.rec[9], extra: '默认收藏夹' },
+      { ...FEEDS.cat[4], extra: '设计资料' },
+      { ...FEEDS.hot[4], extra: '纪录精选' },
+      { ...FEEDS.rec[3], extra: '周末做饭' }
+    ],
+    offline: [
+      { ...FEEDS.rec[0], progress: 100, extra: '418 MB 1080P60' },
+      { ...FEEDS.cat[0], progress: 100, extra: '312 MB 1080P' },
+      { ...FEEDS.hot[6], progress: 100, extra: '264 MB 4K' }
+    ]
+  };
+
+  const EMPTY_COPY = {
+    history: { title: '暂无观看历史', desc: '登录后自动跨设备同步播放进度与浏览记录', cta: '扫码或导入凭据登录' },
+    bangumi: { title: '尚未追番', desc: '关注连载动画或纪录片，更新时将在此处提示', cta: '浏览热门内容' },
+    fav: { title: '收藏夹为空', desc: '可将视频收入不同分类收藏夹，离线也能检索', cta: '前往推荐页' },
+    offline: { title: '暂无离线缓存', desc: '缓存的视频将保存在本地沙盒，无网络时仍可流畅播放', cta: '返回发现页' }
+  };
+
+  const HOT_SEARCH_TAGS = [
+    'Windows Phone', '无 GC 播放器', 'Zig 静态库', 'OLED 省电', '重庆夜景 8K', '阳春面高汤', '北海道小樽', '瑞士网格海报'
+  ];
+
+  const PIVOT_NAMES = ['发现', '动态', '片库', '我的'];
+
+  /* -------------------------------------------------------------
+     3. Application State
+     ------------------------------------------------------------- */
+  const state = {
+    pivotIndex: 0,
+    subChannel: 'rec',
+    libSegment: 'history',
+    demoData: false,          // toggles guest empty state vs populated preview on 动态/片库
+    narrowViewport: false,
+    slowMo: false,
+    storyIndex: 0,
+    storyLiked: new Set(),
+    settings: {
+      turnstile3d: true,
+      searchAutoHide: true,
+      playerTopActions: true,
+      doubleBackExit: true
+    },
+    // Exit guard
+    exitArmedUntil: 0,
+    exitTimerId: 0,
+    exitBarRaf: 0,
+    // Bottom search tuck
+    searchTucked: false,
+    lastScrollTop: 0,
+    // Anti-mistouch
+    suppressNextClick: false,
+    // Turnstile physics engine
+    turnstile: {
+      open: false,
+      target: 0,
+      p: 0,          // 0 = main pivot flat, 1 = settings flat
+      v: 0,
+      phase: 'idle', // 'idle' | 'opening' | 'closing'
+      rafId: 0,
+      lastTs: 0
+    },
+    // Pivot spring snap
+    pivotAnim: {
+      currentX: 0,
+      targetX: 0,
+      rafId: 0
+    }
+  };
+
+  /* -------------------------------------------------------------
+     4. DOM References
+     ------------------------------------------------------------- */
+  const el = {
+    phoneFrame: document.getElementById('phoneFrame'),
+    phoneScreen: document.getElementById('phoneScreen'),
+    statusClock: document.getElementById('statusClock'),
+    turnstileMain: document.getElementById('turnstileMain'),
+    turnstileSettings: document.getElementById('turnstileSettings'),
+    pivotHeader: document.getElementById('pivotHeader'),
+    pivotHeaderTrack: document.getElementById('pivotHeaderTrack'),
+    pivotTabs: Array.from(document.querySelectorAll('.pivot-tab')),
+    pivotViewport: document.getElementById('pivotViewport'),
+    pivotTrack: document.getElementById('pivotTrack'),
+    subTabs: Array.from(document.querySelectorAll('.subchannel-bar .sub-tab[data-sub]')),
+    libTabs: Array.from(document.querySelectorAll('.library-segments .sub-tab[data-lib]')),
+    discoverScroll: document.getElementById('discoverScroll'),
+    discoverGrid: document.getElementById('discoverGrid'),
+    dynamicScroll: document.getElementById('dynamicScroll'),
+    libraryScroll: document.getElementById('libraryScroll'),
+    bottomSearchDock: document.getElementById('bottomSearchDock'),
+    searchLineRow: document.getElementById('searchLineRow'),
+    searchOverlay: document.getElementById('searchOverlay'),
+    searchInput: document.getElementById('searchInput'),
+    btnSearchClear: document.getElementById('btnSearchClear'),
+    searchBody: document.getElementById('searchBody'),
+    storyOverlay: document.getElementById('storyOverlay'),
+    storyImg: document.getElementById('storyImg'),
+    storyIndexLabel: document.getElementById('storyIndexLabel'),
+    storyPager: document.getElementById('storyPager'),
+    storyUp: document.getElementById('storyUp'),
+    storyCaption: document.getElementById('storyCaption'),
+    storyLikeCount: document.getElementById('storyLikeCount'),
+    btnStoryLike: document.getElementById('btnStoryLike'),
+    videoPreviewSheet: document.getElementById('videoPreviewSheet'),
+    previewBody: document.getElementById('previewBody'),
+    loginSheet: document.getElementById('loginSheet'),
+    exitToast: document.getElementById('exitToast'),
+    exitToastText: document.getElementById('exitToastText'),
+    exitToastFill: document.getElementById('exitToastFill'),
+    exitFlash: document.getElementById('exitFlash'),
+    btnVpStd: document.getElementById('btnVpStd'),
+    btnVpNarrow: document.getElementById('btnVpNarrow'),
+    btnOpenSettings: document.getElementById('btnOpenSettings'),
+    btnMockBack: document.getElementById('btnMockBack'),
+    btnSlowMo: document.getElementById('btnSlowMo'),
+    btnToggleDemoData: document.getElementById('btnToggleDemoData'),
+    telPivot: document.getElementById('telPivot'),
+    telTurnstile: document.getElementById('telTurnstile'),
+    telGesture: document.getElementById('telGesture'),
+    telFps: document.getElementById('telFps'),
+    telFeedback: document.getElementById('telFeedback')
+  };
+
+  /* -------------------------------------------------------------
+     5. Telemetry & FPS Monitor
+     ------------------------------------------------------------- */
+  let feedbackTimer = 0;
+  function showFeedback(msg) {
+    el.telFeedback.textContent = msg;
+    clearTimeout(feedbackTimer);
+    feedbackTimer = setTimeout(() => {
+      el.telFeedback.textContent = '';
+    }, 3200);
+  }
+
+  function updateTelemetry(gestureText) {
+    el.telPivot.textContent = PIVOT_NAMES[state.pivotIndex];
+    const t = state.turnstile;
+    const settingsDeg = 23 * (1 - Math.max(0, Math.min(1, t.p)));
+    el.telTurnstile.textContent = `${t.phase} ${settingsDeg.toFixed(1)}°`;
+    if (gestureText) {
+      el.telGesture.textContent = gestureText;
+    }
+  }
+
+  // Rolling FPS readout
+  let fpsFrames = 0;
+  let fpsLast = performance.now();
+  function fpsTick(now) {
+    fpsFrames++;
+    if (now - fpsLast >= 600) {
+      const fps = Math.min(120, Math.round((fpsFrames * 1000) / (now - fpsLast)));
+      el.telFps.textContent = String(fps);
+      fpsFrames = 0;
+      fpsLast = now;
+    }
+    requestAnimationFrame(fpsTick);
+  }
+  requestAnimationFrame(fpsTick);
+
+  /* -------------------------------------------------------------
+     6. Rendering Helpers
+     ------------------------------------------------------------- */
+  const PLAY_TRIANGLE_SVG = '<svg width="8" height="9" viewBox="0 0 8 9" fill="currentColor" aria-hidden="true"><polygon points="0.8,0.6 7.5,4.5 0.8,8.4"/></svg>';
+
+  function buildThumbHTML(item) {
+    const src = renderArt(item.art, Boolean(item.portrait));
+    let media = '';
+    if (item.portrait) {
+      media = `
+        <img class="thumb-portrait-bg" src="${src}" alt="" aria-hidden="true">
+        <img class="thumb-portrait-fg" src="${src}" alt="${escapeAttr(item.title)}">
+      `;
+    } else {
+      media = `<img class="thumb-img" src="${src}" alt="${escapeAttr(item.title)}">`;
+    }
+
+    const left = item.live
+      ? `<span class="live-sq" aria-hidden="true"></span><span class="live-word">LIVE</span><span class="live-count">${item.viewers}</span>`
+      : `${PLAY_TRIANGLE_SVG}<span>${item.views}</span>`;
+
+    const right = item.live ? `<span>${item.area}</span>` : `<span>${item.duration}</span>`;
+    const progress = typeof item.progress === 'number'
+      ? `<div class="thumb-progress"><span style="width:${item.progress}%"></span></div>`
+      : '';
+
+    return `
+      <div class="thumb-wrap">
+        ${media}
+        <div class="thumb-scrim"></div>
+        <div class="thumb-meta">
+          <span class="thumb-meta-left">${left}</span>
+          <span>${right}</span>
+        </div>
+        ${progress}
+      </div>
+    `;
+  }
+
+  function escapeHTML(str) {
+    return String(str).replace(/[&<>"']/g, (ch) => (
+      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+    ));
+  }
+
+  function escapeAttr(str) {
+    return escapeHTML(str);
+  }
+
+  function renderDiscoverGrid() {
+    const list = FEEDS[state.subChannel] || FEEDS.rec;
+    el.discoverGrid.innerHTML = list.map((item) => `
+      <button type="button" class="video-item" data-vid="${item.id}">
+        ${buildThumbHTML(item)}
+        <span class="video-title">${escapeHTML(item.title)}</span>
+        <span class="video-up">${escapeHTML(item.up)}</span>
+      </button>
+    `).join('');
+  }
+
+  function renderDynamicPage() {
+    if (!state.demoData) {
+      el.dynamicScroll.innerHTML = `
+        <div class="metro-empty">
+          <div class="metro-empty-title">暂无动态</div>
+          <div class="metro-empty-desc">登录后显示关注 UP 主的最新发布与开播动态</div>
+          <button type="button" class="inline-cyan-btn" data-action="login">扫码或导入凭据登录</button>
+          <button type="button" class="inline-cyan-btn" data-action="enable-demo" style="color: rgba(255,255,255,0.48); margin-top: 2px;">预览示例动态流</button>
+        </div>
+      `;
+      return;
+    }
+
+    const upsHTML = FOLLOWING_UPS.map((up) => `
+      <div class="follow-up">
+        <div class="follow-avatar-wrap ${up.live ? 'is-live' : ''}">
+          <img src="${renderAvatar(up.name, up.bg, up.accent)}" alt="${escapeAttr(up.name)}">
+        </div>
+        <span class="follow-name">${escapeHTML(up.name)}</span>
+      </div>
+    `).join('');
+
+    const postsHTML = DYNAMIC_POSTS.map((post) => `
+      <button type="button" class="dyn-post" data-vid="${post.video.id}">
+        <div class="dyn-head">
+          <div class="dyn-avatar">
+            <img src="${renderAvatar(post.author, post.bg, post.accent)}" alt="${escapeAttr(post.author)}">
+          </div>
+          <div class="dyn-author-col">
+            <span class="dyn-author">${escapeHTML(post.author)}</span>
+            <span class="dyn-time">${escapeHTML(post.time)}</span>
+          </div>
+        </div>
+        <div class="dyn-note">${escapeHTML(post.note)}</div>
+        <div class="dyn-cover-row">
+          ${buildThumbHTML(post.video)}
+          <span class="dyn-video-title">${escapeHTML(post.video.title)}</span>
+        </div>
+      </button>
+    `).join('');
+
+    el.dynamicScroll.innerHTML = `<div class="follow-strip">${upsHTML}</div>${postsHTML}`;
+  }
+
+  function renderLibraryPage() {
+    if (!state.demoData) {
+      const c = EMPTY_COPY[state.libSegment];
+      const actionAttr = state.libSegment === 'history' ? 'login' : 'go-discover';
+      el.libraryScroll.innerHTML = `
+        <div class="metro-empty">
+          <div class="metro-empty-title">${c.title}</div>
+          <div class="metro-empty-desc">${c.desc}</div>
+          <button type="button" class="inline-cyan-btn" data-action="${actionAttr}">${c.cta}</button>
+          <button type="button" class="inline-cyan-btn" data-action="enable-demo" style="color: rgba(255,255,255,0.48); margin-top: 2px;">预览示例片库</button>
+        </div>
+      `;
+      return;
+    }
+
+    const items = LIBRARY_DATA[state.libSegment] || [];
+    el.libraryScroll.innerHTML = items.map((item) => `
+      <button type="button" class="lib-row" data-vid="${item.id}">
+        ${buildThumbHTML(item)}
+        <div class="lib-info">
+          <span class="lib-title">${escapeHTML(item.title)}</span>
+          <span class="lib-meta"><span>${escapeHTML(item.up)}</span></span>
+          <span class="lib-extra">${escapeHTML(item.extra)}</span>
+        </div>
+      </button>
+    `).join('');
+  }
+
+  function renderSearchBody(query) {
+    const q = query.trim().toLowerCase();
+    if (!q) {
+      el.searchBody.innerHTML = `
+        <div class="hot-section-label">热搜</div>
+        <div class="hot-tags">
+          ${HOT_SEARCH_TAGS.map((tag) => `<button type="button" class="hot-tag" data-hot="${escapeAttr(tag)}">${escapeHTML(tag)}</button>`).join('')}
+        </div>
+        <div class="hot-section-label">最近精选</div>
+        <div>
+          ${FEEDS.rec.slice(0, 3).map((item) => `
+            <button type="button" class="lib-row" data-vid="${item.id}">
+              ${buildThumbHTML(item)}
+              <div class="lib-info">
+                <span class="lib-title">${escapeHTML(item.title)}</span>
+                <span class="lib-meta"><span>${escapeHTML(item.up)}</span><span>${item.views}</span></span>
+              </div>
+            </button>
+          `).join('')}
+        </div>
+      `;
+      return;
+    }
+
+    const matches = ALL_VIDEOS.filter((v) =>
+      v.title.toLowerCase().includes(q) ||
+      v.up.toLowerCase().includes(q) ||
+      (v.area && v.area.toLowerCase().includes(q))
+    );
+
+    if (matches.length === 0) {
+      el.searchBody.innerHTML = `
+        <div class="metro-empty" style="padding-top: 28px;">
+          <div class="metro-empty-title" style="font-size: 20px;">未找到匹配内容</div>
+          <div class="metro-empty-desc">尝试更换关键词，例如播放器、OLED 或 直播</div>
+        </div>
+      `;
+      return;
+    }
+
+    el.searchBody.innerHTML = `
+      <div class="search-result-meta">找到 ${matches.length} 条结果</div>
+      ${matches.map((item) => `
+        <button type="button" class="lib-row" data-vid="${item.id}">
+          ${buildThumbHTML(item)}
+          <div class="lib-info">
+            <span class="lib-title">${escapeHTML(item.title)}</span>
+            <span class="lib-meta"><span>${escapeHTML(item.up)}</span><span>${item.live ? `${item.area} LIVE` : item.views}</span></span>
+          </div>
+        </button>
+      `).join('')}
+    `;
+  }
+
+  function renderStory() {
+    const s = STORIES[state.storyIndex];
+    el.storyImg.src = renderArt(s.art, true);
+    el.storyImg.alt = s.caption;
+    el.storyIndexLabel.textContent = `${state.storyIndex + 1} / ${STORIES.length}`;
+    el.storyUp.textContent = s.up;
+    el.storyCaption.textContent = s.caption;
+    el.storyLikeCount.textContent = s.likes;
+    el.btnStoryLike.classList.toggle('is-liked', state.storyLiked.has(s.id));
+    el.storyPager.innerHTML = STORIES.map((_, i) =>
+      `<span class="story-dot ${i === state.storyIndex ? 'is-active' : ''}"></span>`
+    ).join('');
+  }
+
+  function openVideoPreview(videoId) {
+    const item = ALL_VIDEOS.find((v) => v.id === videoId);
+    if (!item) return;
+    const src = renderArt(item.art, Boolean(item.portrait));
+    const hudActions = state.settings.playerTopActions
+      ? `<div class="preview-hud-actions"><span>赞</span><span>币</span><span>藏</span><span>享</span></div>`
+      : `<div class="preview-hud-actions" style="color: rgba(255,255,255,0.46);"><span>克制视野</span></div>`;
+
+    el.previewBody.innerHTML = `
+      <div class="preview-stage">
+        ${item.portrait
+          ? `<img class="thumb-portrait-bg" src="${src}" alt="" aria-hidden="true"><img class="thumb-portrait-fg" src="${src}" alt="${escapeAttr(item.title)}">`
+          : `<img class="thumb-img" src="${src}" alt="${escapeAttr(item.title)}">`}
+        <div class="preview-hud-top">
+          <span style="font-size: 11px; color: rgba(255,255,255,0.72);">${item.live ? `${item.area} 直播` : '横屏播控预览'}</span>
+          ${hudActions}
+        </div>
+        <div class="preview-play-center" aria-hidden="true">
+          <svg width="14" height="16" viewBox="0 0 14 16" fill="currentColor"><polygon points="2,1 13,8 2,15"/></svg>
+        </div>
+      </div>
+      <div class="preview-title">${escapeHTML(item.title)}</div>
+      <div class="preview-meta">
+        <span>${escapeHTML(item.up)}</span>
+        <span>${item.live ? `观看 ${item.viewers}` : `播放 ${item.views}`}</span>
+        <span>${item.live ? item.area : item.duration}</span>
+      </div>
+      <div class="preview-note">
+        Slice 1 交互预览，完整播放器将在下一阶段接入。当前顶栏显示同步自设置项「横屏顶栏外露互动」（${state.settings.playerTopActions ? '开启：赞 币 藏 享' : '关闭：仅留播控'}）。
+      </div>
+    `;
+    el.videoPreviewSheet.classList.add('is-open');
+    el.videoPreviewSheet.setAttribute('aria-hidden', 'false');
+    updateTelemetry('preview');
+  }
+
+  /* -------------------------------------------------------------
+     7. Pivot Layout, 0.42x Metro Parallax & Non-Looping Snap
+     ------------------------------------------------------------- */
+  function getPageWidth() {
+    return el.pivotViewport.clientWidth || (state.narrowViewport ? 360 : 390);
+  }
+
+  function getHeaderTabOffsets() {
+    const base = el.pivotTabs[0].offsetLeft;
+    return el.pivotTabs.map((tab) => tab.offsetLeft - base);
+  }
+
+  function applyPivotTransforms(trackX, dragDeltaForParallax = 0, liveProgress = null) {
+    const pw = getPageWidth();
+    el.pivotTrack.style.transform = `translate3d(${trackX}px, 0, 0)`;
+
+    const offsets = getHeaderTabOffsets();
+    const restHeaderX = -offsets[state.pivotIndex];
+
+    if (liveProgress === null) {
+      // Exact 0.42x Metro parallax during active finger drag & overscroll
+      el.pivotHeaderTrack.style.transform = `translate3d(${restHeaderX + dragDeltaForParallax * 0.42}px, 0, 0)`;
+    } else {
+      const clamped = Math.max(0, Math.min(3, liveProgress));
+      const lo = Math.floor(clamped);
+      const hi = Math.min(3, lo + 1);
+      const frac = clamped - lo;
+      const hx = -(offsets[lo] + (offsets[hi] - offsets[lo]) * frac);
+      el.pivotHeaderTrack.style.transform = `translate3d(${hx}px, 0, 0)`;
+    }
+
+    // Smoothly fade/lower Bottom Search Dock when leaving 发现 (page 0)
+    const pageFloat = Math.max(0, -trackX / pw);
+    const visibleFactor = Math.max(0, 1 - pageFloat * 2.1);
+    if (pageFloat > 0.01) {
+      const tuckOffset = state.searchTucked ? 100 : (1 - visibleFactor) * 115;
+      el.bottomSearchDock.style.transform = `translate3d(0, ${tuckOffset}%, 0)`;
+      el.bottomSearchDock.style.opacity = state.searchTucked ? '0' : String(visibleFactor.toFixed(3));
+      el.bottomSearchDock.classList.add('is-off-tab');
+    } else {
+      el.bottomSearchDock.classList.remove('is-off-tab');
+      el.bottomSearchDock.style.transform = '';
+      el.bottomSearchDock.style.opacity = '';
+    }
+  }
+
+  function setActivePivotClasses(index) {
+    el.pivotTabs.forEach((tab, i) => {
+      tab.classList.toggle('is-active', i === index);
+      tab.setAttribute('aria-selected', i === index ? 'true' : 'false');
+    });
+    if (index === 0) {
+      state.searchTucked = false;
+      el.bottomSearchDock.classList.remove('is-tucked');
+    } else {
+      el.bottomSearchDock.classList.add('is-tucked');
+    }
+  }
+
+  function snapPivotTo(index, fromDrag = false) {
+    const clampedIndex = Math.max(0, Math.min(3, index));
+    const pw = getPageWidth();
+    const targetX = -clampedIndex * pw;
+    state.pivotIndex = clampedIndex;
+    setActivePivotClasses(clampedIndex);
+    updateTelemetry(fromDrag ? 'snap' : 'tap');
+
+    cancelAnimationFrame(state.pivotAnim.rafId);
+    const startX = state.pivotAnim.currentX;
+    const dist = targetX - startX;
+    const startHeaderMatch = el.pivotHeaderTrack.style.transform.match(/translate3d\(([-\d.]+)px/);
+    const startHeaderX = startHeaderMatch ? parseFloat(startHeaderMatch[1]) : -getHeaderTabOffsets()[clampedIndex];
+    const targetHeaderX = -getHeaderTabOffsets()[clampedIndex];
+
+    if (Math.abs(dist) < 0.5 && Math.abs(targetHeaderX - startHeaderX) < 0.5) {
+      state.pivotAnim.currentX = targetX;
+      applyPivotTransforms(targetX, 0, clampedIndex);
+      return;
+    }
+
+    // Crisp 190ms (180ms for overscroll snapback) cubic-bezier(0.2, 0.0, 0.0, 1.0)
+    const duration = fromDrag && Math.abs(dist) < pw * 0.35 ? 180 : 190;
+    let startTs = null;
+
+    function cubicEaseOut(t) {
+      // Approximates cubic-bezier(0.2, 0.0, 0.0, 1.0) crisply
+      return 1 - Math.pow(1 - t, 3.2);
+    }
+
+    function step(now) {
+      if (startTs === null) startTs = now;
+      const elapsed = Math.max(0, now - startTs);
+      const u = Math.max(0, Math.min(1, elapsed / duration));
+      const e = cubicEaseOut(u);
+      const x = startX + dist * e;
+      const hx = startHeaderX + (targetHeaderX - startHeaderX) * e;
+      state.pivotAnim.currentX = x;
+
+      el.pivotTrack.style.transform = `translate3d(${x}px, 0, 0)`;
+      el.pivotHeaderTrack.style.transform = `translate3d(${hx}px, 0, 0)`;
+
+      const pageFloat = Math.max(0, -x / pw);
+      const visibleFactor = Math.max(0, 1 - pageFloat * 2.1);
+      if (state.pivotIndex === 0 && pageFloat < 0.02 && u === 1) {
+        el.bottomSearchDock.classList.remove('is-off-tab');
+        el.bottomSearchDock.style.transform = '';
+        el.bottomSearchDock.style.opacity = '';
+      } else {
+        const tuckOffset = state.searchTucked ? 100 : (1 - visibleFactor) * 115;
+        el.bottomSearchDock.style.transform = `translate3d(0, ${tuckOffset}%, 0)`;
+        el.bottomSearchDock.style.opacity = String(visibleFactor.toFixed(3));
+      }
+
+      if (u < 1) {
+        state.pivotAnim.rafId = requestAnimationFrame(step);
+      } else {
+        state.pivotAnim.currentX = targetX;
+        state.pivotAnim.rafId = 0;
+        applyPivotTransforms(targetX, 0, clampedIndex);
+        updateTelemetry('ready');
+      }
+    }
+
+    state.pivotAnim.rafId = requestAnimationFrame(step);
+  }
+
+  /* -------------------------------------------------------------
+     8. Full-Screen Horizontal Swipe + Strict Gesture Arbitration
+        20px OS edge zone reserved; lock horizontal only when
+        |dx| > 1.5 * |dy| and |dx| > 10px
+     ------------------------------------------------------------- */
+  let gesture = null;
+
+  function isOverlayBlocking() {
+    return (
+      state.turnstile.target === 1 ||
+      state.turnstile.p > 0.05 ||
+      el.searchOverlay.classList.contains('is-open') ||
+      el.storyOverlay.classList.contains('is-open') ||
+      el.videoPreviewSheet.classList.contains('is-open') ||
+      el.loginSheet.classList.contains('is-open')
+    );
+  }
+
+  el.turnstileMain.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    if (isOverlayBlocking()) return;
+    if (e.target.closest('[data-no-swipe]')) {
+      gesture = { startX: e.clientX, startY: e.clientY, maxMove: 0, mode: 'ignore' };
+      return;
+    }
+
+    const rect = el.phoneScreen.getBoundingClientRect();
+    const localX = e.clientX - rect.left;
+
+    // Reserve 20px left/right edge zone for OS back gesture
+    if (localX < 20 || localX > rect.width - 20) {
+      gesture = { startX: e.clientX, startY: e.clientY, maxMove: 0, mode: 'edge' };
+      updateTelemetry('edge-reserved');
+      return;
+    }
+
+    cancelAnimationFrame(state.pivotAnim.rafId);
+    gesture = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      lastX: e.clientX,
+      lastTime: performance.now(),
+      vx: 0,
+      maxMove: 0,
+      mode: 'pending',
+      startTrackX: state.pivotAnim.currentX,
+      fromHeader: Boolean(e.target.closest('#pivotHeader'))
+    };
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!gesture) return;
+    const dx = e.clientX - gesture.startX;
+    const dy = e.clientY - gesture.startY;
+    const dist = Math.hypot(dx, dy);
+    if (dist > gesture.maxMove) gesture.maxMove = dist;
+
+    if (gesture.mode === 'ignore' || gesture.mode === 'edge' || gesture.mode === 'vertical') return;
+
+    if (gesture.mode === 'pending') {
+      if (Math.abs(dx) > 10 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+        gesture.mode = 'horizontal';
+        el.turnstileMain.setPointerCapture?.(gesture.pointerId);
+        updateTelemetry('swipe-pivot');
+      } else if (Math.abs(dy) > 10 && !gesture.fromHeader) {
+        gesture.mode = 'vertical';
+        updateTelemetry('scroll-v');
+        return;
+      } else {
+        return;
+      }
+    }
+
+    // Horizontal 1:1 tracking with non-looping damped overscroll (dx * 0.28)
+    const now = performance.now();
+    const dt = Math.max(1, now - gesture.lastTime);
+    gesture.vx = (e.clientX - gesture.lastX) / dt;
+    gesture.lastX = e.clientX;
+    gesture.lastTime = now;
+
+    const pw = getPageWidth();
+    const minX = -3 * pw;
+    const maxX = 0;
+    let rawX = gesture.startTrackX + dx;
+    let effectiveDx = dx;
+
+    if (rawX > maxX) {
+      const over = rawX - maxX;
+      rawX = maxX + over * 0.28;
+      effectiveDx = rawX - gesture.startTrackX;
+      updateTelemetry('overscroll-left');
+    } else if (rawX < minX) {
+      const over = rawX - minX;
+      rawX = minX + over * 0.28;
+      effectiveDx = rawX - gesture.startTrackX;
+      updateTelemetry('overscroll-right');
+    } else {
+      updateTelemetry(`drag ${dx.toFixed(0)}px`);
+    }
+
+    state.pivotAnim.currentX = rawX;
+    applyPivotTransforms(rawX, effectiveDx, null);
+  });
+
+  function finishGesture() {
+    if (!gesture) return;
+    const g = gesture;
+    gesture = null;
+
+    if (g.maxMove > 8) {
+      state.suppressNextClick = true;
+      setTimeout(() => { state.suppressNextClick = false; }, 60);
+    }
+
+    if (g.mode === 'horizontal') {
+      const pw = getPageWidth();
+      const dx = g.lastX - g.startX;
+      let nextIdx = state.pivotIndex;
+      if (Math.abs(g.vx) > 0.35 || Math.abs(dx) > pw * 0.22) {
+        if (dx < 0 || g.vx < -0.35) nextIdx = Math.min(3, state.pivotIndex + 1);
+        else if (dx > 0 || g.vx > 0.35) nextIdx = Math.max(0, state.pivotIndex - 1);
+      }
+      snapPivotTo(nextIdx, true);
+    } else if (g.mode !== 'pending') {
+      setTimeout(() => updateTelemetry('ready'), 260);
+    }
+  }
+
+  window.addEventListener('pointerup', finishGesture);
+  window.addEventListener('pointercancel', finishGesture);
+
+  // Global click capture guard: never trigger search/settings/card after >8px drag
+  el.phoneScreen.addEventListener('click', (e) => {
+    if (state.suppressNextClick) {
+      e.preventDefault();
+      e.stopPropagation();
+      state.suppressNextClick = false;
+    }
+  }, true);
+
+  // Horizontal trackpad wheel support
+  let wheelAccum = 0;
+  let wheelTimer = 0;
+  el.pivotViewport.addEventListener('wheel', (e) => {
+    if (isOverlayBlocking()) return;
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY) * 1.6 && Math.abs(e.deltaX) > 4) {
+      e.preventDefault();
+      wheelAccum += e.deltaX;
+      clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(() => {
+        if (wheelAccum > 42) snapPivotTo(state.pivotIndex + 1, true);
+        else if (wheelAccum < -42) snapPivotTo(state.pivotIndex - 1, true);
+        wheelAccum = 0;
+      }, 60);
+    }
+  }, { passive: false });
+
+  /* -------------------------------------------------------------
+     9. True Interruptible rAF 3D Perspective Turnstile Engine
+        perspective: 1100px, transform-origin: 0% 50%
+        Open ~190ms (0->-14° main, +22°->0° settings)
+        Close ~150ms (0°->+24° settings, -14°->0° main)
+        Critically damped spring preserves live p & velocity on flip!
+     ------------------------------------------------------------- */
+  function renderTurnstileFrame() {
+    const t = state.turnstile;
+    const p = Math.max(0, Math.min(1, t.p));
+
+    if (!state.settings.turnstile3d) {
+      // Reduced motion: crisp pure opacity fade
+      const mainOp = Math.max(0, 1 - p * 1.45);
+      const setOp = Math.max(0, (p - 0.18) / 0.82);
+      el.turnstileMain.style.transform = 'none';
+      el.turnstileMain.style.opacity = mainOp.toFixed(4);
+      el.turnstileSettings.style.transform = 'none';
+      el.turnstileSettings.style.opacity = setOp.toFixed(4);
+    } else {
+      // C0-continuous symmetric WP8.1 Turnstile cross-dip:
+      // Zero ghosting overlap AND zero visual jump when interrupted mid-flight!
+      const mainRotY = -14 * p;
+      const mainTx = -18 * p;
+      const setRotY = 23 * (1 - p);
+      const setTx = 27 * (1 - p);
+
+      const mainOp = Math.max(0, Math.min(1, 1 - p / 0.48));
+      const setOp = Math.max(0, Math.min(1, (p - 0.34) / 0.66));
+
+      el.turnstileMain.style.transform = `translate3d(${mainTx.toFixed(2)}px, 0, 0) rotateY(${mainRotY.toFixed(2)}deg)`;
+      el.turnstileMain.style.opacity = mainOp.toFixed(4);
+      el.turnstileSettings.style.transform = `translate3d(${setTx.toFixed(2)}px, 0, 0) rotateY(${setRotY.toFixed(2)}deg)`;
+      el.turnstileSettings.style.opacity = setOp.toFixed(4);
+    }
+
+    const active = t.target === 1 || p > 0.02;
+    el.turnstileSettings.classList.toggle('is-interactive', active);
+    el.turnstileSettings.setAttribute('aria-hidden', active ? 'false' : 'true');
+    updateTelemetry();
+  }
+
+  function stepTurnstile(now) {
+    const t = state.turnstile;
+    if (!t.lastTs) t.lastTs = now;
+    const rawDt = Math.max(0, Math.min(0.05, (now - t.lastTs) / 1000));
+    t.lastTs = now;
+    const timeScale = state.slowMo ? 0.35 : 1.0;
+    const dt = rawDt * timeScale;
+
+    if (!state.settings.turnstile3d) {
+      // Crisp 140ms linear-ish ease fade
+      const speed = 1 / 0.14;
+      const dir = t.target === 1 ? 1 : -1;
+      t.p = Math.max(0, Math.min(1, t.p + dir * speed * dt));
+      t.v = 0;
+      if (t.p === t.target) {
+        t.phase = 'idle';
+        t.rafId = 0;
+        renderTurnstileFrame();
+        return;
+      }
+      renderTurnstileFrame();
+      t.rafId = requestAnimationFrame(stepTurnstile);
+      return;
+    }
+
+    // Critically damped spring calibrated to ~190ms open / ~150ms close
+    const omega = t.target === 1 ? 28 : 34;
+    const k = omega * omega;
+    const c = 2 * omega;
+
+    // Sub-step for numerical stability even at slow frame spikes
+    const steps = 2;
+    const subDt = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      const a = -k * (t.p - t.target) - c * t.v;
+      t.v += a * subDt;
+      t.p += t.v * subDt;
+    }
+
+    t.p = Math.max(0, Math.min(1.02, t.p));
+
+    if (Math.abs(t.p - t.target) < 0.0018 && Math.abs(t.v) < 0.015) {
+      t.p = t.target;
+      t.v = 0;
+      t.phase = 'idle';
+      t.rafId = 0;
+      renderTurnstileFrame();
+      return;
+    }
+
+    renderTurnstileFrame();
+    t.rafId = requestAnimationFrame(stepTurnstile);
+  }
+
+  function setSettingsOpen(shouldOpen) {
+    const t = state.turnstile;
+    const nextTarget = shouldOpen ? 1 : 0;
+    if (t.target === nextTarget && t.phase === 'idle' && t.p === nextTarget) return;
+
+    const interrupted = t.phase !== 'idle' && t.target !== nextTarget;
+    t.target = nextTarget;
+    t.open = shouldOpen;
+    t.phase = shouldOpen ? 'opening' : 'closing';
+    t.lastTs = 0;
+
+    if (interrupted) {
+      showFeedback(`已在 ${(t.p * 100).toFixed(0)}% 处实时打断并反向`);
+    }
+
+    if (!t.rafId) {
+      t.rafId = requestAnimationFrame(stepTurnstile);
+    }
+    updateTelemetry(shouldOpen ? 'turnstile-in' : 'turnstile-out');
+  }
+
+  /* -------------------------------------------------------------
+     10. 3-Tier System Back & Exit-App Anti-Mistouch Guard
+     ------------------------------------------------------------- */
+  function disarmExitToast() {
+    state.exitArmedUntil = 0;
+    clearTimeout(state.exitTimerId);
+    cancelAnimationFrame(state.exitBarRaf);
+    el.exitToast.classList.remove('is-visible');
+  }
+
+  function armExitToast() {
+    const windowMs = 2000;
+    const start = performance.now();
+    state.exitArmedUntil = start + windowMs;
+    el.exitToastText.textContent = '再按一次返回退出应用';
+    el.exitToastFill.style.transform = 'scaleX(1)';
+    el.exitToast.classList.add('is-visible');
+    updateTelemetry('back-armed');
+
+    cancelAnimationFrame(state.exitBarRaf);
+    let barStart = null;
+    function tickBar(now) {
+      if (barStart === null) barStart = now;
+      const remain = Math.max(0, Math.min(1, 1 - (now - barStart) / windowMs));
+      el.exitToastFill.style.transform = `scaleX(${remain.toFixed(4)})`;
+      if (remain > 0 && state.exitArmedUntil > 0) {
+        state.exitBarRaf = requestAnimationFrame(tickBar);
+      }
+    }
+    state.exitBarRaf = requestAnimationFrame(tickBar);
+
+    clearTimeout(state.exitTimerId);
+    state.exitTimerId = setTimeout(() => {
+      disarmExitToast();
+      updateTelemetry('ready');
+    }, windowMs);
+  }
+
+  function confirmExitFeedback() {
+    disarmExitToast();
+    el.exitFlash.classList.add('is-visible');
+    showFeedback('已安全拦截误触并确认退出');
+    updateTelemetry('exit-confirmed');
+    setTimeout(() => {
+      el.exitFlash.classList.remove('is-visible');
+      updateTelemetry('ready');
+    }, 1500);
+  }
+
+  function handleSystemBack() {
+    // Tier 1: Close topmost overlay or Settings Turnstile
+    if (el.videoPreviewSheet.classList.contains('is-open')) {
+      el.videoPreviewSheet.classList.remove('is-open');
+      el.videoPreviewSheet.setAttribute('aria-hidden', 'true');
+      showFeedback('已收起视频预览');
+      return;
+    }
+    if (el.loginSheet.classList.contains('is-open')) {
+      el.loginSheet.classList.remove('is-open');
+      el.loginSheet.setAttribute('aria-hidden', 'true');
+      showFeedback('已收起登录说明');
+      return;
+    }
+    if (el.storyOverlay.classList.contains('is-open')) {
+      el.storyOverlay.classList.remove('is-open');
+      el.storyOverlay.setAttribute('aria-hidden', 'true');
+      showFeedback('已退出竖屏预览');
+      return;
+    }
+    if (el.searchOverlay.classList.contains('is-open')) {
+      el.searchOverlay.classList.remove('is-open');
+      el.searchOverlay.setAttribute('aria-hidden', 'true');
+      el.searchInput.blur();
+      showFeedback('已收起搜索');
+      return;
+    }
+    if (state.turnstile.target === 1 || state.turnstile.p > 0.05) {
+      setSettingsOpen(false);
+      return;
+    }
+
+    // Tier 2: Return to root Pivot 发现
+    if (state.pivotIndex !== 0) {
+      snapPivotTo(0, false);
+      showFeedback('已回到根页面 发现');
+      return;
+    }
+
+    // Tier 3: Exit anti-mistouch guard on 发现
+    if (!state.settings.doubleBackExit) {
+      confirmExitFeedback();
+      return;
+    }
+    if (performance.now() < state.exitArmedUntil) {
+      confirmExitFeedback();
+    } else {
+      armExitToast();
+    }
+  }
+
+  /* -------------------------------------------------------------
+     11. Event Bindings
+     ------------------------------------------------------------- */
+  // Pivot tabs click
+  el.pivotTabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const idx = Number(tab.dataset.pivot);
+      disarmExitToast();
+      snapPivotTo(idx, false);
+    });
+  });
+
+  // Discover sub-channel strip (tap-only, zero swipe hijack)
+  el.subTabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const sub = tab.dataset.sub;
+      if (sub === 'story') {
+        renderStory();
+        el.storyOverlay.classList.add('is-open');
+        el.storyOverlay.setAttribute('aria-hidden', 'false');
+        updateTelemetry('story');
+        return;
+      }
+      state.subChannel = sub;
+      el.subTabs.forEach((t) => {
+        if (t.dataset.sub !== 'story') {
+          const active = t.dataset.sub === sub;
+          t.classList.toggle('is-active', active);
+          t.setAttribute('aria-selected', active ? 'true' : 'false');
+        }
+      });
+      renderDiscoverGrid();
+      el.discoverScroll.scrollTop = 0;
+      state.searchTucked = false;
+      el.bottomSearchDock.classList.remove('is-tucked');
+    });
+  });
+
+  // Library segments
+  el.libTabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      state.libSegment = tab.dataset.lib;
+      el.libTabs.forEach((t) => {
+        const active = t.dataset.lib === state.libSegment;
+        t.classList.toggle('is-active', active);
+        t.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      renderLibraryPage();
+    });
+  });
+
+  // Bottom search dock auto-hide on downward scroll
+  el.discoverScroll.addEventListener('scroll', () => {
+    const st = el.discoverScroll.scrollTop;
+    const delta = st - state.lastScrollTop;
+    state.lastScrollTop = st;
+
+    if (!state.settings.searchAutoHide || state.pivotIndex !== 0) {
+      state.searchTucked = false;
+      el.bottomSearchDock.classList.remove('is-tucked');
+      return;
+    }
+
+    if (st > 36 && delta > 6) {
+      if (!state.searchTucked) {
+        state.searchTucked = true;
+        el.bottomSearchDock.classList.add('is-tucked');
+      }
+    } else if (delta < -8 || st <= 12) {
+      if (state.searchTucked) {
+        state.searchTucked = false;
+        el.bottomSearchDock.classList.remove('is-tucked');
+      }
+    }
+  }, { passive: true });
+
+  // Search line highlight feedback
+  document.getElementById('btnOpenSearch').addEventListener('pointerdown', () => {
+    el.searchLineRow.classList.add('is-pressed');
+  });
+  window.addEventListener('pointerup', () => {
+    el.searchLineRow.classList.remove('is-pressed');
+  });
+
+  document.getElementById('btnOpenSearch').addEventListener('click', () => {
+    el.searchOverlay.classList.add('is-open');
+    el.searchOverlay.setAttribute('aria-hidden', 'false');
+    renderSearchBody(el.searchInput.value);
+    setTimeout(() => el.searchInput.focus(), 140);
+    updateTelemetry('search');
+  });
+
+  document.getElementById('btnCloseSearch').addEventListener('click', () => {
+    el.searchOverlay.classList.remove('is-open');
+    el.searchOverlay.setAttribute('aria-hidden', 'true');
+    el.searchInput.blur();
+    updateTelemetry('ready');
+  });
+
+  el.searchInput.addEventListener('input', () => {
+    const val = el.searchInput.value;
+    el.btnSearchClear.hidden = val.length === 0;
+    renderSearchBody(val);
+  });
+
+  el.btnSearchClear.addEventListener('click', () => {
+    el.searchInput.value = '';
+    el.btnSearchClear.hidden = true;
+    renderSearchBody('');
+    el.searchInput.focus();
+  });
+
+  el.searchBody.addEventListener('click', (e) => {
+    const hot = e.target.closest('[data-hot]');
+    if (hot) {
+      const kw = hot.dataset.hot;
+      el.searchInput.value = kw;
+      el.btnSearchClear.hidden = false;
+      renderSearchBody(kw);
+      return;
+    }
+    const vid = e.target.closest('[data-vid]');
+    if (vid) openVideoPreview(vid.dataset.vid);
+  });
+
+  // Video card delegation across 发现 / 动态 / 片库
+  [el.discoverGrid, el.dynamicScroll, el.libraryScroll].forEach((container) => {
+    container.addEventListener('click', (e) => {
+      const actionBtn = e.target.closest('[data-action]');
+      if (actionBtn) {
+        const action = actionBtn.dataset.action;
+        if (action === 'login') openLoginSheet();
+        else if (action === 'go-discover') snapPivotTo(0, false);
+        else if (action === 'enable-demo') toggleDemoData(true);
+        return;
+      }
+      const vid = e.target.closest('[data-vid]');
+      if (vid) openVideoPreview(vid.dataset.vid);
+    });
+  });
+
+  // Story overlay interactions + vertical swipe
+  document.getElementById('btnCloseStory').addEventListener('click', () => {
+    el.storyOverlay.classList.remove('is-open');
+    el.storyOverlay.setAttribute('aria-hidden', 'true');
+    updateTelemetry('ready');
+  });
+
+  el.btnStoryLike.addEventListener('click', () => {
+    const id = STORIES[state.storyIndex].id;
+    if (state.storyLiked.has(id)) state.storyLiked.delete(id);
+    else state.storyLiked.add(id);
+    renderStory();
+  });
+
+  document.getElementById('btnStoryNext').addEventListener('click', () => {
+    state.storyIndex = (state.storyIndex + 1) % STORIES.length;
+    renderStory();
+  });
+
+  let storySwipeY = null;
+  document.getElementById('storyMedia').addEventListener('pointerdown', (e) => {
+    storySwipeY = e.clientY;
+  });
+  document.getElementById('storyMedia').addEventListener('pointerup', (e) => {
+    if (storySwipeY === null) return;
+    const dy = e.clientY - storySwipeY;
+    storySwipeY = null;
+    if (dy < -42) {
+      state.storyIndex = (state.storyIndex + 1) % STORIES.length;
+      renderStory();
+    } else if (dy > 42) {
+      state.storyIndex = (state.storyIndex - 1 + STORIES.length) % STORIES.length;
+      renderStory();
+    }
+  });
+
+  // Preview & Login sheets
+  document.getElementById('btnClosePreview').addEventListener('click', () => {
+    el.videoPreviewSheet.classList.remove('is-open');
+    el.videoPreviewSheet.setAttribute('aria-hidden', 'true');
+    updateTelemetry('ready');
+  });
+
+  function openLoginSheet() {
+    el.loginSheet.classList.add('is-open');
+    el.loginSheet.setAttribute('aria-hidden', 'false');
+    updateTelemetry('login-sheet');
+  }
+  document.getElementById('btnProfileLogin').addEventListener('click', openLoginSheet);
+  document.getElementById('btnCloseLogin').addEventListener('click', () => {
+    el.loginSheet.classList.remove('is-open');
+    el.loginSheet.setAttribute('aria-hidden', 'true');
+    updateTelemetry('ready');
+  });
+  document.getElementById('btnLoginSheetDone').addEventListener('click', () => {
+    el.loginSheet.classList.remove('is-open');
+    el.loginSheet.setAttribute('aria-hidden', 'true');
+    updateTelemetry('ready');
+  });
+
+  // Profile menu actions
+  document.getElementById('btnProfileSettings').addEventListener('click', () => setSettingsOpen(true));
+  document.getElementById('btnBottomSettings').addEventListener('click', () => setSettingsOpen(true));
+  document.getElementById('btnSettingsBack').addEventListener('click', () => setSettingsOpen(false));
+  document.querySelectorAll('.metro-menu-item[data-toast]').forEach((btn) => {
+    btn.addEventListener('click', () => showFeedback(btn.dataset.toast));
+  });
+
+  // Settings WP Toggle Switches
+  const SETTING_COPY = {
+    turnstile3d: ['利落可打断 3D Turnstile', '减弱动效纯淡入'],
+    searchAutoHide: ['上滑自动收起释放全屏', '常驻固定'],
+    playerTopActions: ['显示赞、币、藏、享', '克制视野仅留播控'],
+    doubleBackExit: ['2 秒确认窗防误触', '单次直接退出']
+  };
+
+  function syncSettingUI(key) {
+    const on = state.settings[key];
+    const cap = key.charAt(0).toUpperCase() + key.slice(1);
+    const sw = document.getElementById(`sw${cap}`);
+    const desc = document.getElementById(`desc${cap}`);
+    const row = document.querySelector(`.setting-row[data-setting="${key}"]`);
+    if (sw) sw.classList.toggle('is-on', on);
+    if (desc) desc.textContent = on ? SETTING_COPY[key][0] : SETTING_COPY[key][1];
+    if (row) row.setAttribute('aria-checked', on ? 'true' : 'false');
+    if (key === 'searchAutoHide' && !on && state.pivotIndex === 0) {
+      state.searchTucked = false;
+      el.bottomSearchDock.classList.remove('is-tucked');
+    }
+  }
+
+  document.querySelectorAll('.setting-row[data-setting]').forEach((row) => {
+    row.addEventListener('click', () => {
+      const key = row.dataset.setting;
+      state.settings[key] = !state.settings[key];
+      syncSettingUI(key);
+      showFeedback(`${row.querySelector('.setting-name').textContent} 已${state.settings[key] ? '开启' : '关闭'}`);
+    });
+  });
+
+  /* -------------------------------------------------------------
+     12. External Review Toolbar Controls
+     ------------------------------------------------------------- */
+  function setViewport(narrow) {
+    state.narrowViewport = narrow;
+    el.btnVpStd.classList.toggle('is-active', !narrow);
+    el.btnVpNarrow.classList.toggle('is-active', narrow);
+    document.documentElement.style.setProperty('--phone-w', narrow ? '360px' : '390px');
+    document.documentElement.style.setProperty('--phone-h', narrow ? '800px' : '844px');
+    setTimeout(() => {
+      const x = -state.pivotIndex * getPageWidth();
+      state.pivotAnim.currentX = x;
+      applyPivotTransforms(x, 0, state.pivotIndex);
+    }, 240);
+  }
+
+  el.btnVpStd.addEventListener('click', () => setViewport(false));
+  el.btnVpNarrow.addEventListener('click', () => setViewport(true));
+
+  el.btnOpenSettings.addEventListener('click', () => {
+    // Toggles cleanly mid-flight to showcase interruptibility!
+    setSettingsOpen(state.turnstile.target !== 1);
+  });
+
+  el.btnMockBack.addEventListener('click', handleSystemBack);
+
+  el.btnSlowMo.addEventListener('click', () => {
+    state.slowMo = !state.slowMo;
+    el.btnSlowMo.classList.toggle('is-active', state.slowMo);
+    showFeedback(state.slowMo ? 'Turnstile 慢放 0.35× 已开启' : 'Turnstile 已恢复实时速度');
+  });
+
+  function toggleDemoData(forceValue) {
+    state.demoData = typeof forceValue === 'boolean' ? forceValue : !state.demoData;
+    el.btnToggleDemoData.classList.toggle('is-active', state.demoData);
+    el.btnToggleDemoData.textContent = state.demoData ? '切回空态' : '示例数据';
+    renderDynamicPage();
+    renderLibraryPage();
+    showFeedback(state.demoData ? '动态与片库已切换为示例数据' : '动态与片库已切换为游客空态');
+  }
+
+  el.btnToggleDemoData.addEventListener('click', () => toggleDemoData());
+
+  // Keyboard shortcuts: Esc = Back, ArrowLeft / ArrowRight = Pivot
+  window.addEventListener('keydown', (e) => {
+    const typing = document.activeElement === el.searchInput;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      handleSystemBack();
+      return;
+    }
+    if (typing || isOverlayBlocking()) return;
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      snapPivotTo(state.pivotIndex + 1, false);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      snapPivotTo(state.pivotIndex - 1, false);
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    const x = -state.pivotIndex * getPageWidth();
+    state.pivotAnim.currentX = x;
+    applyPivotTransforms(x, 0, state.pivotIndex);
+  });
+
+  /* -------------------------------------------------------------
+     13. Initial Render & Hydration
+     ------------------------------------------------------------- */
+  renderDiscoverGrid();
+  renderDynamicPage();
+  renderLibraryPage();
+  renderStory();
+  renderTurnstileFrame();
+  Object.keys(SETTING_COPY).forEach(syncSettingUI);
+  applyPivotTransforms(0, 0, 0);
+  updateTelemetry('ready');
+})();
+</script>
+</body>
+</html>

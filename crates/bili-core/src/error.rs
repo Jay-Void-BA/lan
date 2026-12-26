@@ -1,5 +1,7 @@
 use thiserror::Error;
 
+use crate::session::StoreError;
+
 #[derive(Debug, Error)]
 pub enum CoreError {
     #[error("HTTP request failed: {0}")]
@@ -19,4 +21,16 @@ pub enum CoreError {
 
     #[error("WBI keys unavailable: {0}")]
     WbiUnavailable(String),
+
+    #[error("Session store error: {0}")]
+    Store(#[from] StoreError),
+
+    #[error("Invalid cookie: {0}")]
+    InvalidCookie(String),
+
+    #[error("Authentication error: {0}")]
+    Auth(String),
+
+    #[error("Loopback proxy error: {0}")]
+    Proxy(String),
 }

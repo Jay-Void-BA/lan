@@ -1,43 +1,51 @@
 # Lan Mobile Client — Locked UI v2 Design & Vertical-Slice Plan
 
-> **Status**: Confirmed by user on 2026-12-26 (22 decisions locked via interactive review)
+> **Status**: UI v3 Revised & Locked on 2026-12-26 (Web UI Demo review gate BEFORE porting to Makepad 2.0; ask user before starting every future slice)
 > **Development Branch**: `feat/lan-v1` (local code editing only, zero local compilation; `git push` -> Colab `T4 HIGHMEM` persistent build/test/UI preview + existing CNB-first dual-track CI)
 > **Branding / Release Metadata**: Deferred until pre-release; keep display name (`岚` / `Lan`), bundle ID (`io.github.lan.mobile`), and repo URL (`LAN_REPO_URL`) in a single centralized config module.
 > **Supersedes**: Visual/UI sections (Section 8) of [`2026-12-07-lan-mobile-client-design.md`](./2026-12-07-lan-mobile-client-design.md); retains core Rust + Zig + Makepad 2.0 (`15cf31c3a0f67f762acf7c382b8322554b6415d3`) + zero-Gradle Loopback proxy architecture.
 
 ---
 
-## 1. Locked Design Decisions
+## 1. Locked Design Decisions (UI v3 — Metro Dominant + Apple/M3 Micro-Chamfer)
 
-### 1.1 Visual Language & Design Tokens (OLED + MD3 Semantics + Metro + Apple HIG)
-- **Full pivot to new visual system**: OLED pure black `#000000` dark canvas, pure white `#FFFFFF` light canvas, low-saturation Cinema Steel Blue accent (`#3A5F8A` light / `#7CA3D1` dark), zero card shadows/elevation, frameless editorial typography.
-- **MD3 Semantic Color Roles**:
-  | Role | Light | Dark (OLED) |
-  | :--- | :--- | :--- |
-  | `surface` / `surface_container_lowest` | `#FFFFFF` | `#000000` |
-  | `surface_container_low` | `#F7F8FA` | `#0D0E10` |
-  | `surface_container` | `#F2F3F5` | `#141518` |
-  | `surface_container_high` | `#EBEDF0` | `#1B1D22` |
-  | `surface_container_highest` | `#E5E7EB` | `#22242A` |
-  | `on_surface` | `#141518` | `#ECEDF0` |
-  | `on_surface_variant` | `#5A5F6A` | `#9499A3` |
-  | `outline` | `#767B85` | `#686D78` |
-  | `outline_variant` | `#DCDFE4` | `#262930` |
-  | `primary` / `on_primary` | `#3A5F8A` / `#FFFFFF` | `#7CA3D1` / `#000000` |
-  | `primary_container` | `#EBEFF3` | `#0C1015` |
-  | `error` / `on_error` | `#B83B3B` / `#FFFFFF` | `#E06C6C` / `#000000` |
-- **State Layer & Contrast Fix (10A)**: `Hover 8%`, `Focus 10%`, `Pressed 10%`, `Dragged` = `16%` light / **`12%` dark** (keeps secondary text & accent strictly above WCAG AA `4.5:1`).
-- **Corner Radius Scale**: `0 / 4 / 6 / 8 / 16 / 999dp`, zero drop shadows across the entire app (surfaces separated by tonal steps and hairline `0.5–1dp` `outline_variant` dividers).
-- **9:16 Cover in 16:9 Slot (11A)**: Background decode thread generates `1/8`–`1/16` downsampled pre-blurred texture cached alongside the cover; shader does single-sample lookup + dark scrim during scroll.
+### 1.1 Visual Language, Font & Color System (OLED Pure Black ONLY)
+- **Dark Mode ONLY (`#000000` OLED Pure Black)**: No light mode; every surface, scrim, hairline, and typographic contrast tier is tuned exclusively for `#000000`.
+- **Mandatory Typeface**: **Source Han Sans (思源黑体)** exclusively across the entire app (zero Songti/serif fallback):
+  - Main Pivot & sub-page hero titles: **ExtraLight / Light (`200–300`)**, giant `34–42px`, tight tracking (`-0.025em`) for unmistakable Windows Phone knife-edge lightness.
+  - Video titles & metadata: **Regular / Medium (`400–500`)** for crisp legibility and sharp typographic contrast.
+- **Accent Color**: **Classic WP Razor Ice Cyan (`#1BA1E2`)** on pure `#000000` (used strictly for active indicators, WP rectangular toggle switches, active progress bars, and search focus hairlines; minimal crimson `#E53935` only for live indicator dot/errors).
+- **Geometry (Metro UI Dominant + Apple/M3 Micro-Chamfers)**:
+  - **Zero drop shadows, zero rounded gray card boxes** on Settings / Profile / feeds (pure frameless WP typography printed straight onto `#000000`).
+  - Refined micro-chamfers where media/discrete controls meet canvas: `4px` video cover chamfer (`0px` full-bleed sticky player), `2px` WP rectangular toggle switches, `10–12px` top chamfer on modal overlays/sheets.
+- **Cover Metadata & 9:16 Portrait Fill (11A)**:
+  - Frameless dual-column Discover thumbnails use **borderless crisp white metadata text over a thin bottom gradient scrim** (zero heavy black pill capsules over video covers!).
+  - 9:16 portrait covers in 16:9 / 16:10 slots use background-thread `1/8`–`1/16` downsampled pre-blurred texture + dark scrim.
 
-### 1.2 Information Architecture & Navigation
-- **Bottom Bar (3A)**: 4 tabs — `发现` / `动态` / `片库` / `我的` (live streams live inside Discover channels; history / bangumi / favorites / offline / audio queue live inside `片库`).
-- **Discover Top Bar & Inverted Search (1B + 2A)**:
-  - Single-row `48dp` pure canvas top bar: Metro Pivot channels (`推荐 / 热门 / 分区 / 直播`) with right-side peek (no ellipsis) + fixed right `+1 竖屏` button.
-  - Bottom `52dp` inverted search bar above the bottom navigation bar (Discover tab only), with a subtle weak-contrast Settings icon on its far right when the mini audio bar is inactive.
-  - `我的` page also retains a lightweight Settings entry pointing to the same Settings route.
-- **Top Bar Title Anchor (7B)**: Locked `48dp` top bar + `20sp` title on all root pages (no collapsible `26sp` giant header); Metro identity comes from Pivot active bold typography contrast and clean horizontal flow.
-- **Scene-Fixed Feed Density**: Discover recommendations/popular = frameless dual-column editorial grid; Dynamic = single-column stream (no single/dual column toggle).
+### 1.2 Information Architecture, Top Pivot & Anti-Mistouch Guards
+- **Top-Level Navigation — Full-Screen Top Metro Pivot (NO Bottom Tab Bar!)**:
+  - Top giant `38px` Source Han Sans ExtraLight/Light Pivot: **`发现` / `动态` / `片库` / `我的`** (active `#FFFFFF` Light, inactive `rgba(255,255,255,0.28)` ExtraLight, right-edge peek without ellipsis).
+  - **Negative-1 Full-Screen Vertical Story (Swipe-Driven, NOT Tap!)**: Swiping right from `发现` seamlessly drags in full-screen vertical Story playback (`[负一屏: 竖屏播放] ← [发现] → [动态] → [片库] → [我的]`). Inside Story, vertical swipe switches videos; swiping left (or system Back) glides smoothly back to `发现`.
+  - **Full-Screen Horizontal Swipe Anywhere**: Switches `[竖屏播放] ↔ [发现] ↔ [动态] ↔ [片库] ↔ [我的]` (strict angle lock `|Δx| > 1.5|Δy|`, `20dp` edge exclusion for OS back gesture, `0.42×` header parallax, non-looping damped bounce at far edges).
+- **Discover Sub-Channels (Tap-Only Strip, Directional Animated Slide)**:
+  - Directly below Main Pivot on `发现` only: ultra-clean `13px` borderless text row `推荐  热门  分区  直播` (tap-only, active `#FFFFFF` + `2px` `#1BA1E2` underline; switching sub-channels animates with directional snappy staggered horizontal slide `180ms`, interruptible).
+- **Universal Animated Transitions & WP Cold Launch**:
+  - **Zero hard cuts anywhere**: EVERY page, sub-channel, segment, sheet, overlay, and player transition is animated and interruptible.
+  - **WP Cold Launch Entrance**: All first-screen components (Main Pivot → Sub-channels → staggered dual-column feed cards) sweep in right-to-left with subtle 3D Turnstile `rotateY` perspective (`~280ms`, immediately interruptible on touch).
+  - **3D Turnstile Sub-Pages**: Both **Video Player** AND **Settings** enter/exit via snappy, interruptible 3D perspective `rotateY` Turnstile (`~190ms` in / `~150ms` out, C0-continuous non-ghosting cross-dip).
+- **Settings Entry & Classification Logic (BiliPai Reference — UI Remains Pure WP Frameless)**:
+  - While Settings UI stays 100% pure frameless WP typography + rectangular switches on `#000000`, the future full Settings entry & category tree follows `jay3-yy/BiliPai` (`SettingsRootCategoryPolicy.kt` — e.g., 界面外观、动效与反馈、播放设置、首页与动态、导航布局、隐私与权限、下载与缓存、帮助与关于; excluding plugins/gamepad/WebDAV).
+- **Bottom Borderless Line-Only Search Bar (`发现` Only + Anti-Mistouch)**:
+  - Pure **borderless, line-only** bottom search bar (NO pill, NO gray box — just a crisp `1px` bottom hairline snapping to `1.5px #1BA1E2` on focus, minimal search icon + prompt, weak-contrast Settings gear on far right).
+  - Appears ONLY on `发现` (fades out on `动态/片库/我的`); reserves bottom safe deadzone above home indicator; ignores drag/scroll movements (`> 8px`) to prevent mistouch; **auto-tucks down on upward feed scroll** and glides back on downward scroll.
+- **Exit-App Anti-Mistouch Guard**:
+  - 3-tier system back handling: close sub-page/overlay → return non-root Pivot to `发现` → on root `发现`, first back press shows non-blocking hairline toast (`"再按一次返回退出应用"`, 2.0s window) and requires a second deliberate press to exit.
+- **Scene-Fixed Feed Density**: Discover = frameless dual-column editorial grid; Dynamic = frameless single-column stream.
+- **Settings & Profile**: Pure WP frameless typography directly on `#000000` with authentic WP rectangular toggle switches; Settings reachable from both Discover bottom search line gear AND Profile `设置` row.
+
+### 1.3 Workflow Discipline
+- **Web UI Demo Gate**: Before implementing or porting each slice's UI into Makepad 2.0, deliver an interactive HTML/CSS/JS Web UI Demo (`uidemo/`) for user review and sign-off.
+- **Pre-Slice Questionnaire**: Before starting every subsequent vertical slice, ask the user targeted questions one-by-one to confirm all open UX/visual details.
 
 ### 1.3 Motion & Interaction Rules (Snappy, Interruptible, Optimized)
 - **Turnstile Pseudo-3D Offscreen Transition (8B, optimized & interruptible)**:
