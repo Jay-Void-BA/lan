@@ -156,7 +156,9 @@
                   exit 1
                 fi
                 llvm-nm -u "$LIB" | tee "/tmp/build/undefined-$target.txt"
-                awk '$1 == "U" {print $2}' "/tmp/build/undefined-$target.txt" | sed 's/^_//' | sort -u > "/tmp/build/undefined-symbols-$target.txt"
+                llvm-nm --defined-only "$LIB" | awk 'NF >= 3 {print $3}' | sed 's/^_//' | sort -u > "/tmp/build/defined-symbols-$target.txt"
+                awk '$1 == "U" {print $2}' "/tmp/build/undefined-$target.txt" | sed 's/^_//' | sort -u > "/tmp/build/raw-undefined-symbols-$target.txt"
+                comm -23 "/tmp/build/raw-undefined-symbols-$target.txt" "/tmp/build/defined-symbols-$target.txt" > "/tmp/build/undefined-symbols-$target.txt"
                 if [ -s "/tmp/build/undefined-symbols-$target.txt" ] && grep -Ev "$ALLOWED_SYMBOLS" "/tmp/build/undefined-symbols-$target.txt"; then
                   echo "错误：$target 静态库存在非 libc/compiler-rt 的未定义符号" >&2
                   exit 1
@@ -326,7 +328,9 @@
                   exit 1
                 fi
                 llvm-nm -u "$LIB" | tee "/tmp/build/undefined-$target.txt"
-                awk '$1 == "U" {print $2}' "/tmp/build/undefined-$target.txt" | sed 's/^_//' | sort -u > "/tmp/build/undefined-symbols-$target.txt"
+                llvm-nm --defined-only "$LIB" | awk 'NF >= 3 {print $3}' | sed 's/^_//' | sort -u > "/tmp/build/defined-symbols-$target.txt"
+                awk '$1 == "U" {print $2}' "/tmp/build/undefined-$target.txt" | sed 's/^_//' | sort -u > "/tmp/build/raw-undefined-symbols-$target.txt"
+                comm -23 "/tmp/build/raw-undefined-symbols-$target.txt" "/tmp/build/defined-symbols-$target.txt" > "/tmp/build/undefined-symbols-$target.txt"
                 if [ -s "/tmp/build/undefined-symbols-$target.txt" ] && grep -Ev "$ALLOWED_SYMBOLS" "/tmp/build/undefined-symbols-$target.txt"; then
                   echo "错误：$target 静态库存在非 libc/compiler-rt 的未定义符号" >&2
                   exit 1
@@ -764,7 +768,9 @@
                   exit 1
                 fi
                 llvm-nm -u "$LIB" | tee "/tmp/build/undefined-$target.txt"
-                awk '$1 == "U" {print $2}' "/tmp/build/undefined-$target.txt" | sed 's/^_//' | sort -u > "/tmp/build/undefined-symbols-$target.txt"
+                llvm-nm --defined-only "$LIB" | awk 'NF >= 3 {print $3}' | sed 's/^_//' | sort -u > "/tmp/build/defined-symbols-$target.txt"
+                awk '$1 == "U" {print $2}' "/tmp/build/undefined-$target.txt" | sed 's/^_//' | sort -u > "/tmp/build/raw-undefined-symbols-$target.txt"
+                comm -23 "/tmp/build/raw-undefined-symbols-$target.txt" "/tmp/build/defined-symbols-$target.txt" > "/tmp/build/undefined-symbols-$target.txt"
                 if [ -s "/tmp/build/undefined-symbols-$target.txt" ] && grep -Ev "$ALLOWED_SYMBOLS" "/tmp/build/undefined-symbols-$target.txt"; then
                   echo "错误：$target 静态库存在非 libc/compiler-rt 的未定义符号" >&2
                   exit 1
