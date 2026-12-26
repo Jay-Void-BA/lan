@@ -1,13 +1,16 @@
-// Pure Rust UI state, preview configuration, and display-width helpers.
+// Pure Rust UI state for Metro UI v3 (OLED pure black, WP Pivot + Turnstile + Slice 1/2/3 wiring).
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::time::Instant;
 
 use bili_core::api::discover::{DiscoverChannel, FeedCard};
+use bili_core::api::player::{CommentItem, CommentSortMode, VideoDetail};
+use bili_core::api::search::HotSearchWord;
+use bili_core::auth::QrCodeChallenge;
 use makepad_widgets::Texture;
 
-use crate::theme::ThemeMode;
-
+#[allow(dead_code)]
 pub const CHANNELS: [DiscoverChannel; 4] = [
     DiscoverChannel::Recommend,
     DiscoverChannel::Popular,
@@ -16,15 +19,50 @@ pub const CHANNELS: [DiscoverChannel; 4] = [
 ];
 
 pub const MAX_COVER_CACHE_ENTRIES: usize = 120;
+pub const SPEED_OPTIONS: [f32; 5] = [0.75, 1.0, 1.25, 1.5, 2.0];
+pub const QUALITY_OPTIONS: [&str; 4] = ["360P", "720P", "1080P", "4K"];
 
+/// Top-level Pivot pages including Negative-1 full-screen Story.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum AppPage {
+pub enum RootPivot {
+    Story,
     #[default]
     Discover,
     Dynamic,
     Library,
     Profile,
+}
+
+impl RootPivot {
+    pub fn index(self) -> isize {
+        match self {
+            Self::Story => -1,
+            Self::Discover => 0,
+            Self::Dynamic => 1,
+            Self::Library => 2,
+            Self::Profile => 3,
+        }
+    }
+
+    pub fn from_index(idx: isize) -> Self {
+        match idx {
+            i if i <= -1 => Self::Story,
+            0 => Self::Discover,
+            1 => Self::Dynamic,
+            2 => Self::Library,
+            _ => Self::Profile,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum OverlayPage {
+    #[default]
+    None,
     Settings,
+    Player,
+    Search,
+    Login,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -37,82 +75,47 @@ pub enum LibrarySegment {
 }
 
 impl LibrarySegment {
-    pub const ALL: [Self; 4] = [Self::History, Self::Bangumi, Self::Favorites, Self::Offline];
-
-    pub fn title(self) -> &'static str {
-        match self {
-            Self::History => "历史",
-            Self::Bangumi => "追番",
-            Self::Favorites => "收藏",
-            Self::Offline => "离线",
-        }
-    }
-
     pub fn empty_heading(self) -> &'static str {
         match self {
             Self::History => "暂无观看历史",
             Self::Bangumi => "暂无追番记录",
-            Self::Favorites => "暂无收藏夹内容",
+            Self::Favorites => "暂无收藏内容",
             Self::Offline => "暂无离线缓存",
         }
     }
 
     pub fn empty_hint(self) -> &'static str {
         match self {
-            Self::History => "浏览并播放视频后会在这里自动记录",
-            Self::Bangumi => "登录账号后同步你的追番与追剧进度",
-            Self::Favorites => "登录账号后查看默认收藏夹与自建合集",
+            Self::History => "播放过的视频会按时间顺序记录在这里",
+            Self::Bangumi => "登录后同步追番与追剧进度",
+            Self::Favorites => "登录后查看默认收藏夹与自建合集",
             Self::Offline => "离线缓存将在后续版本开放管理",
         }
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum MotionMode {
+pub enum PlayerTab {
     #[default]
-    Turnstile3D,
-    ReduceMotion,
+    Intro,
+    Comments,
 }
 
-impl MotionMode {
-    pub fn toggle(self) -> Self {
-        match self {
-            Self::Turnstile3D => Self::ReduceMotion,
-            Self::ReduceMotion => Self::Turnstile3D,
-        }
-    }
-
-    pub fn is_reduce(self) -> bool {
-        matches!(self, Self::ReduceMotion)
-    }
-
-    pub fn display_label(self) -> &'static str {
-        match self {
-            Self::Turnstile3D => "Metro 3D 翻页（利落可打断）",
-            Self::ReduceMotion => "减弱动效（纯淡入淡出）",
-        }
-    }
+#[derive(Clone, Debug)]
+pub struct SettingsState {
+    pub turnstile_3d: bool,
+    pub search_auto_hide: bool,
+    pub landscape_top_social: bool,
+    pub double_back_exit: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum LandscapeTopBarMode {
-    #[default]
-    ShowSocialActions,
-    MinimalControlsOnly,
-}
-
-impl LandscapeTopBarMode {
-    pub fn toggle(self) -> Self {
-        match self {
-            Self::ShowSocialActions => Self::MinimalControlsOnly,
-            Self::MinimalControlsOnly => Self::ShowSocialActions,
-        }
-    }
-
-    pub fn display_label(self) -> &'static str {
-        match self {
-            Self::ShowSocialActions => "外露赞/币/藏/享（对齐 BiliPai）",
-            Self::MinimalControlsOnly => "克制视野（仅播控）",
+impl Default for SettingsState {
+    fn default() -> Self {
+        Self {
+            turnstile_3d: true,
+            search_auto_hide: true,
+            landscape_top_social: true,
+            double_back_exit: true,
         }
     }
 }
@@ -134,19 +137,141 @@ pub struct CachedCoverTextures {
     pub is_portrait: bool,
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct SearchState {
+    pub query: String,
+    pub hot_words: Vec<HotSearchWord>,
+    pub hot_loading: bool,
+    pub hot_requested: bool,
+    pub results: Vec<FeedCard>,
+    pub searching: bool,
+    pub searched_keyword: String,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct DanmakuOverlayLine {
+    pub text: String,
+    pub x: f64,
+    pub y: f64,
+    pub color_rgb: u32,
+    pub alpha: f32,
+}
+
+#[derive(Clone, Debug)]
+pub struct PlayerState {
+    pub active_card: Option<FeedCard>,
+    pub detail: Option<VideoDetail>,
+    pub detail_loading: bool,
+    pub comments: Vec<CommentItem>,
+    pub comments_loading: bool,
+    pub comment_sort: CommentSortMode,
+    pub active_tab: PlayerTab,
+    pub playing: bool,
+    pub playhead_ms: u32,
+    pub duration_ms: u32,
+    pub danmaku_enabled: bool,
+    pub speed_idx: usize,
+    pub quality_idx: usize,
+    pub audio_only: bool,
+    pub controls_visible: bool,
+    pub liked: bool,
+    pub coined: bool,
+    pub faved: bool,
+    pub followed: bool,
+    pub selected_part: usize,
+    pub danmaku_lines: Vec<DanmakuOverlayLine>,
+    pub error: Option<String>,
+    pub preview_pending_first_card: bool,
+}
+
+impl Default for PlayerState {
+    fn default() -> Self {
+        Self {
+            active_card: None,
+            detail: None,
+            detail_loading: false,
+            comments: Vec::new(),
+            comments_loading: false,
+            comment_sort: CommentSortMode::Hot,
+            active_tab: PlayerTab::Intro,
+            playing: true,
+            playhead_ms: 42_000,
+            duration_ms: 180_000,
+            danmaku_enabled: true,
+            speed_idx: 1,
+            quality_idx: 2,
+            audio_only: false,
+            controls_visible: true,
+            liked: false,
+            coined: false,
+            faved: false,
+            followed: false,
+            selected_part: 0,
+            danmaku_lines: Vec::new(),
+            error: None,
+            preview_pending_first_card: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct AuthState {
+    pub logged_in_name: Option<String>,
+    pub logged_in_mid: Option<u64>,
+    pub qr_challenge: Option<QrCodeChallenge>,
+    pub qr_status_text: String,
+    pub error: Option<String>,
+    pub busy: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct StoryState {
+    pub index: usize,
+    pub liked: bool,
+    pub faved: bool,
+    #[allow(dead_code)]
+    pub playing: bool,
+    pub progress: f32,
+}
+
+impl Default for StoryState {
+    fn default() -> Self {
+        Self {
+            index: 0,
+            liked: false,
+            faved: false,
+            playing: true,
+            progress: 0.34,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum UiIntent {
     RetryChannel(DiscoverChannel),
     LoadMore(DiscoverChannel),
     RequestCover(String),
-    SwipeChannelDelta(f64),
-    SwipeChannelCommit(f64),
+    OpenVideo(FeedCard),
+    FeedScrollDelta(f64),
+    ToggleLikeComment(u64),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreviewPage {
+    Discover,
+    Story,
+    Dynamic,
+    Library,
+    Profile,
+    Settings,
+    Player,
+    Search,
 }
 
 #[derive(Clone, Debug)]
 pub struct PreviewConfig {
-    pub theme: ThemeMode,
-    pub page: AppPage,
+    pub page: PreviewPage,
     pub channel: DiscoverChannel,
     pub turnstile_deg: Option<f32>,
     pub simulate_safe_area: bool,
@@ -154,16 +279,15 @@ pub struct PreviewConfig {
 
 impl PreviewConfig {
     pub fn from_env() -> Self {
-        let theme = match std::env::var("LAN_PREVIEW_THEME").ok().as_deref() {
-            Some("light") => ThemeMode::Light,
-            _ => ThemeMode::Dark,
-        };
         let page = match std::env::var("LAN_PREVIEW_PAGE").ok().as_deref() {
-            Some("dynamic") => AppPage::Dynamic,
-            Some("library") => AppPage::Library,
-            Some("profile") => AppPage::Profile,
-            Some("settings") => AppPage::Settings,
-            _ => AppPage::Discover,
+            Some("story") => PreviewPage::Story,
+            Some("dynamic") => PreviewPage::Dynamic,
+            Some("library") => PreviewPage::Library,
+            Some("profile") => PreviewPage::Profile,
+            Some("settings") => PreviewPage::Settings,
+            Some("player") => PreviewPage::Player,
+            Some("search") => PreviewPage::Search,
+            _ => PreviewPage::Discover,
         };
         let channel = match std::env::var("LAN_PREVIEW_CHANNEL").ok().as_deref() {
             Some("popular") => DiscoverChannel::Popular,
@@ -179,7 +303,6 @@ impl PreviewConfig {
             Some("1") | Some("true")
         );
         Self {
-            theme,
             page,
             channel,
             turnstile_deg,
@@ -203,16 +326,15 @@ pub fn parse_preview_window_size() -> (f64, f64) {
 }
 
 pub struct AppState {
-    pub theme: ThemeMode,
-    pub active_page: AppPage,
-    pub last_root_page: AppPage,
+    pub active_pivot: RootPivot,
+    pub overlay: OverlayPage,
     pub active_channel: DiscoverChannel,
     pub library_segment: LibrarySegment,
-    pub motion_mode: MotionMode,
-    pub landscape_top_bar: LandscapeTopBarMode,
-    pub mini_audio_active: bool,
-    pub story_banner_visible: bool,
-    pub toast_message: Option<String>,
+    pub settings: SettingsState,
+    pub search: SearchState,
+    pub player: PlayerState,
+    pub auth: AuthState,
+    pub story: StoryState,
     pub feeds: [ChannelFeedState; 4],
     pub covers: HashMap<String, CachedCoverTextures>,
     pub cover_order: VecDeque<String>,
@@ -220,30 +342,36 @@ pub struct AppState {
     pub failed_covers: HashSet<String>,
     pub pending_intents: Vec<UiIntent>,
     pub viewport_width: f64,
+    pub viewport_height: f64,
     pub safe_top: f64,
     pub safe_bottom: f64,
     pub card_cover_height: f64,
-    pub pivot_bounce_offset: f64,
-    pub pivot_bounce_target: f64,
-    pub zig_status_text: String,
-    pub zig_ok: bool,
+    pub player_stage_height: f64,
     pub simulate_safe_area: bool,
+    pub search_dock_tucked: bool,
+    pub toast_message: Option<String>,
+    pub toast_until: Option<Instant>,
+    pub exit_toast_until: Option<Instant>,
+    pub zig_ring_ok: bool,
+    pub zig_danmaku_ok: bool,
+    pub zig_status_text: String,
+    pub preview_locked: bool,
+    pub history_cards: Vec<FeedCard>,
 }
 
 impl Default for AppState {
     fn default() -> Self {
-        let (win_w, _) = parse_preview_window_size();
+        let (win_w, win_h) = parse_preview_window_size();
         Self {
-            theme: ThemeMode::Dark,
-            active_page: AppPage::Discover,
-            last_root_page: AppPage::Discover,
+            active_pivot: RootPivot::Discover,
+            overlay: OverlayPage::None,
             active_channel: DiscoverChannel::Recommend,
             library_segment: LibrarySegment::History,
-            motion_mode: MotionMode::Turnstile3D,
-            landscape_top_bar: LandscapeTopBarMode::ShowSocialActions,
-            mini_audio_active: false,
-            story_banner_visible: false,
-            toast_message: None,
+            settings: SettingsState::default(),
+            search: SearchState::default(),
+            player: PlayerState::default(),
+            auth: AuthState::default(),
+            story: StoryState::default(),
             feeds: [
                 ChannelFeedState::default(),
                 ChannelFeedState::default(),
@@ -256,14 +384,21 @@ impl Default for AppState {
             failed_covers: HashSet::new(),
             pending_intents: Vec::new(),
             viewport_width: win_w,
+            viewport_height: win_h,
             safe_top: 0.0,
             safe_bottom: 0.0,
             card_cover_height: compute_cover_height(win_w),
-            pivot_bounce_offset: 0.0,
-            pivot_bounce_target: 0.0,
-            zig_status_text: "等待初始化".to_string(),
-            zig_ok: false,
+            player_stage_height: compute_player_stage_height(win_w),
             simulate_safe_area: false,
+            search_dock_tucked: false,
+            toast_message: None,
+            toast_until: None,
+            exit_toast_until: None,
+            zig_ring_ok: false,
+            zig_danmaku_ok: false,
+            zig_status_text: "底层引擎初始化中".to_string(),
+            preview_locked: false,
+            history_cards: Vec::new(),
         }
     }
 }
@@ -281,10 +416,6 @@ impl AppState {
         &mut self.feeds[Self::channel_index(channel)]
     }
 
-    pub fn active_feed(&self) -> &ChannelFeedState {
-        self.feed(self.active_channel)
-    }
-
     pub fn insert_cover(&mut self, url: String, tex: CachedCoverTextures) {
         if self.covers.contains_key(&url) {
             self.covers.insert(url, tex);
@@ -298,11 +429,99 @@ impl AppState {
         self.cover_order.push_back(url.clone());
         self.covers.insert(url, tex);
     }
+
+    pub fn record_history(&mut self, card: &FeedCard) {
+        self.history_cards.retain(|c| c.id != card.id);
+        self.history_cards.insert(0, card.clone());
+        if self.history_cards.len() > 40 {
+            self.history_cards.truncate(40);
+        }
+    }
 }
 
+/// 16:10 cover height matching Demo 2 (`padding: 12px` each side, `8px` column gap).
 pub fn compute_cover_height(viewport_width: f64) -> f64 {
-    let col_w = ((viewport_width - 24.0) * 0.5).max(120.0);
+    let col_w = ((viewport_width - 32.0) * 0.5).max(120.0);
     (col_w * 10.0 / 16.0).round()
+}
+
+pub fn compute_player_stage_height(viewport_width: f64) -> f64 {
+    (viewport_width * 9.0 / 16.0).round().max(180.0)
+}
+
+pub fn fallback_preview_card() -> FeedCard {
+    FeedCard {
+        id: "BV1LANPREVIEW".to_string(),
+        bvid: String::new(),
+        aid: 0,
+        cid: 0,
+        title: "深入理解纯黑 OLED 排版与 Metro 动效曲线的设计取舍".to_string(),
+        up_name: "岚客户端实验室".to_string(),
+        up_mid: 0,
+        cover_url: String::new(),
+        duration_secs: 768,
+        view_count: 142_800,
+        danmaku_count: 864,
+        pubdate_ts: 0,
+        badge: "设计".to_string(),
+        is_live: false,
+        online_count: 0,
+        room_id: 0,
+    }
+}
+
+pub fn fallback_hot_words() -> Vec<HotSearchWord> {
+    [
+        "纪录片",
+        "Rust 异步",
+        "音乐现场",
+        "数码评测",
+        "独立游戏",
+        "动画短片",
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, word)| HotSearchWord {
+        keyword: (*word).to_string(),
+        show_name: (*word).to_string(),
+        is_hot: i < 2,
+    })
+    .collect()
+}
+
+pub fn fallback_comments() -> Vec<CommentItem> {
+    vec![
+        CommentItem {
+            rpid: 1,
+            mid: 1001,
+            uname: "极简控".to_string(),
+            message: "纯黑底色配细字重确实干净，没有多余胶囊边框观感舒服很多。".to_string(),
+            like_count: 328,
+            ctime: 0,
+            reply_count: 12,
+            sub_replies: Vec::new(),
+        },
+        CommentItem {
+            rpid: 2,
+            mid: 1002,
+            uname: "帧率观察员".to_string(),
+            message: "3D 翻页动效切进播放器很干脆，滑动中随时可以打断回来。".to_string(),
+            like_count: 184,
+            ctime: 0,
+            reply_count: 5,
+            sub_replies: Vec::new(),
+        },
+        CommentItem {
+            rpid: 3,
+            mid: 1003,
+            uname: "弹幕研究员".to_string(),
+            message: "底层 Zig 排布引擎接进来之后，密度高也不容易叠在一起。".to_string(),
+            like_count: 96,
+            ctime: 0,
+            reply_count: 2,
+            sub_replies: Vec::new(),
+        },
+    ]
 }
 
 fn char_display_width(c: char) -> usize {
@@ -328,4 +547,8 @@ pub fn truncate_display_width(input: &str, max_units: usize) -> String {
         used += w;
     }
     out
+}
+
+pub fn strip_middle_dots(input: &str) -> String {
+    input.replace('\u{00B7}', " ")
 }

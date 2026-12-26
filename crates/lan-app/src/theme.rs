@@ -1,4 +1,5 @@
-// Lan mobile client OLED pure-black & cool-white MD3 semantic color tokens.
+// Lan mobile client Metro UI v3 OLED pure-black tokens & Source Han Sans SC weights.
+// Pure OLED #x000000 only — zero light mode, zero drop shadows, zero gray rounded card boxes.
 // SPDX-License-Identifier: GPL-3.0-only
 
 use makepad_widgets::*;
@@ -6,82 +7,79 @@ use makepad_widgets::*;
 script_mod! {
     use mod.prelude.widgets.*
 
-    mod.themes.lan_dark = {
-        surface: #x000000
-        surface_container_low: #x0D0E10
-        surface_container: #x141518
-        surface_container_high: #x1B1D22
-        surface_container_highest: #x22242A
-        on_surface: #xECEDF0
-        on_surface_variant: #x9499A3
-        outline: #x686D78
-        outline_variant: #x262930
-        primary: #x7CA3D1
-        on_primary: #x000000
-        primary_container: #x0C1015
-        error: #xE06C6C
-        badge_bg: #x090C10CC
-        badge_live: #xB83B3B
-        scrim: #x00000088
-        portrait_scrim: #x090C1070
+    // Source Han Sans SC explicit weight ladder (Colab / Android / iOS fallback chain).
+    mod.themes.lan_font_extralight = TextStyle {
+        font_family: FontFamily {
+            shs := FontMember { system: "Source Han Sans SC" weight: 200.0 asc: 0.0 desc: 0.0 }
+            noto := FontMember { system: "Noto Sans CJK SC" weight: 200.0 asc: 0.0 desc: 0.0 }
+            pf := FontMember { system: "PingFang SC" weight: 200.0 asc: 0.0 desc: 0.0 }
+            sys := FontMember { system: "system-ui" weight: 200.0 asc: 0.0 desc: 0.0 }
+        }
+        font_size: 38.0
+        line_spacing: 1.05
+    }
+
+    mod.themes.lan_font_light = TextStyle {
+        font_family: FontFamily {
+            shs := FontMember { system: "Source Han Sans SC" weight: 300.0 asc: 0.0 desc: 0.0 }
+            noto := FontMember { system: "Noto Sans CJK SC" weight: 300.0 asc: 0.0 desc: 0.0 }
+            pf := FontMember { system: "PingFang SC" weight: 300.0 asc: 0.0 desc: 0.0 }
+            sys := FontMember { system: "system-ui" weight: 300.0 asc: 0.0 desc: 0.0 }
+        }
+        font_size: 38.0
+        line_spacing: 1.05
+    }
+
+    mod.themes.lan_font_regular = TextStyle {
+        font_family: FontFamily {
+            shs := FontMember { system: "Source Han Sans SC" weight: 400.0 asc: 0.0 desc: 0.0 }
+            noto := FontMember { system: "Noto Sans CJK SC" weight: 400.0 asc: 0.0 desc: 0.0 }
+            pf := FontMember { system: "PingFang SC" weight: 400.0 asc: 0.0 desc: 0.0 }
+            sys := FontMember { system: "system-ui" weight: 400.0 asc: 0.0 desc: 0.0 }
+        }
+        font_size: 13.5
+        line_spacing: 1.32
+    }
+
+    mod.themes.lan_font_medium = TextStyle {
+        font_family: FontFamily {
+            shs := FontMember { system: "Source Han Sans SC" weight: 500.0 asc: 0.0 desc: 0.0 }
+            noto := FontMember { system: "Noto Sans CJK SC" weight: 500.0 asc: 0.0 desc: 0.0 }
+            pf := FontMember { system: "PingFang SC" weight: 500.0 asc: 0.0 desc: 0.0 }
+            sys := FontMember { system: "system-ui" weight: 500.0 asc: 0.0 desc: 0.0 }
+        }
+        font_size: 13.5
+        line_spacing: 1.24
+    }
+
+    mod.themes.lan_font_bold = TextStyle {
+        font_family: FontFamily {
+            shs := FontMember { system: "Source Han Sans SC" weight: 700.0 asc: 0.0 desc: 0.0 }
+            noto := FontMember { system: "Noto Sans CJK SC" weight: 700.0 asc: 0.0 desc: 0.0 }
+            pf := FontMember { system: "PingFang SC" weight: 700.0 asc: 0.0 desc: 0.0 }
+            sys := FontMember { system: "system-ui" weight: 700.0 asc: 0.0 desc: 0.0 }
+        }
+        font_size: 11.0
+        line_spacing: 1.05
+    }
+
+    mod.themes.lan_v3 = {
+        oled: #x000000
+        sheet: #x0A0B0D
+        elevated: #x0D0F13
+        cyan: #x1BA1E2
+        cyan_sheen: #x38BDF8
+        live_crimson: #xE53935
+        text_pure: #xFFFFFF
+        text_primary: #xF3F5F8
+        text_secondary: #x9EA4AE
+        text_subtle: #x7A808A
+        text_muted: #x575C66
+        text_pivot_idle: #x474B52
+        hairline: #x242830
+        hairline_soft: #x1F232B
+        hairline_strong: #x575D68
         transparent: #x00000000
-        dragged_overlay: #xECEDF01F
-    }
-
-    mod.themes.lan_light = {
-        surface: #xFFFFFF
-        surface_container_low: #xF7F8FA
-        surface_container: #xF2F3F5
-        surface_container_high: #xEBEDF0
-        surface_container_highest: #xE5E7EB
-        on_surface: #x141518
-        on_surface_variant: #x5A5F6A
-        outline: #x767B85
-        outline_variant: #xDCDFE4
-        primary: #x3A5F8A
-        on_primary: #xFFFFFF
-        primary_container: #xEBEFF3
-        error: #xB83B3B
-        badge_bg: #x090C10CC
-        badge_live: #xB83B3B
-        scrim: #x00000066
-        portrait_scrim: #x090C1060
-        transparent: #x00000000
-        dragged_overlay: #x14151829
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum ThemeMode {
-    #[default]
-    Dark,
-    Light,
-}
-
-impl ThemeMode {
-    pub fn toggle(self) -> Self {
-        match self {
-            Self::Dark => Self::Light,
-            Self::Light => Self::Dark,
-        }
-    }
-
-    pub fn is_dark(self) -> bool {
-        matches!(self, Self::Dark)
-    }
-
-    pub fn display_label(self) -> &'static str {
-        match self {
-            Self::Dark => "OLED 纯黑深色",
-            Self::Light => "冷白浅色",
-        }
-    }
-
-    pub fn palette(self) -> LanPalette {
-        match self {
-            Self::Dark => LanPalette::dark(),
-            Self::Light => LanPalette::light(),
-        }
     }
 }
 
@@ -94,75 +92,26 @@ pub const fn rgba_hex(hex: u32) -> Vec4f {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct LanPalette {
-    pub surface: Vec4f,
-    pub surface_container_low: Vec4f,
-    pub surface_container: Vec4f,
-    pub surface_container_high: Vec4f,
-    pub surface_container_highest: Vec4f,
-    pub on_surface: Vec4f,
-    pub on_surface_variant: Vec4f,
-    pub outline: Vec4f,
-    pub outline_variant: Vec4f,
-    pub primary: Vec4f,
-    pub on_primary: Vec4f,
-    pub primary_container: Vec4f,
-    pub error: Vec4f,
-    pub badge_bg: Vec4f,
-    pub badge_live: Vec4f,
-    pub dragged_overlay_alpha: f32,
-}
+#[allow(dead_code)]
+pub mod palette {
+    use super::{rgba_hex, Vec4f};
 
-impl LanPalette {
-    pub const fn dark() -> Self {
-        Self {
-            surface: rgba_hex(0x000000FF),
-            surface_container_low: rgba_hex(0x0D0E10FF),
-            surface_container: rgba_hex(0x141518FF),
-            surface_container_high: rgba_hex(0x1B1D22FF),
-            surface_container_highest: rgba_hex(0x22242AFF),
-            on_surface: rgba_hex(0xECEDF0FF),
-            on_surface_variant: rgba_hex(0x9499A3FF),
-            outline: rgba_hex(0x686D78FF),
-            outline_variant: rgba_hex(0x262930FF),
-            primary: rgba_hex(0x7CA3D1FF),
-            on_primary: rgba_hex(0x000000FF),
-            primary_container: rgba_hex(0x0C1015FF),
-            error: rgba_hex(0xE06C6CFF),
-            badge_bg: rgba_hex(0x090C10CC),
-            badge_live: rgba_hex(0xB83B3BFF),
-            dragged_overlay_alpha: 0.12,
-        }
-    }
-
-    pub const fn light() -> Self {
-        Self {
-            surface: rgba_hex(0xFFFFFFFF),
-            surface_container_low: rgba_hex(0xF7F8FAFF),
-            surface_container: rgba_hex(0xF2F3F5FF),
-            surface_container_high: rgba_hex(0xEBEDF0FF),
-            surface_container_highest: rgba_hex(0xE5E7EBFF),
-            on_surface: rgba_hex(0x141518FF),
-            on_surface_variant: rgba_hex(0x5A5F6AFF),
-            outline: rgba_hex(0x767B85FF),
-            outline_variant: rgba_hex(0xDCDFE4FF),
-            primary: rgba_hex(0x3A5F8AFF),
-            on_primary: rgba_hex(0xFFFFFFFF),
-            primary_container: rgba_hex(0xEBEFF3FF),
-            error: rgba_hex(0xB83B3BFF),
-            badge_bg: rgba_hex(0x090C10CC),
-            badge_live: rgba_hex(0xB83B3BFF),
-            dragged_overlay_alpha: 0.16,
-        }
-    }
-
-    pub fn dragged_overlay(self) -> Vec4f {
-        Vec4f {
-            x: self.on_surface.x,
-            y: self.on_surface.y,
-            z: self.on_surface.z,
-            w: self.dragged_overlay_alpha,
-        }
-    }
+    pub const OLED: Vec4f = rgba_hex(0x000000FF);
+    pub const SHEET: Vec4f = rgba_hex(0x0A0B0DFF);
+    pub const ELEVATED: Vec4f = rgba_hex(0x0D0F13FF);
+    pub const CYAN: Vec4f = rgba_hex(0x1BA1E2FF);
+    pub const CYAN_SHEEN: Vec4f = rgba_hex(0x38BDF8FF);
+    pub const LIVE_CRIMSON: Vec4f = rgba_hex(0xE53935FF);
+    pub const TEXT_PURE: Vec4f = rgba_hex(0xFFFFFFFF);
+    pub const TEXT_PRIMARY: Vec4f = rgba_hex(0xF3F5F8FF);
+    pub const TEXT_SECONDARY: Vec4f = rgba_hex(0x9EA4AEFF);
+    pub const TEXT_SUBTLE: Vec4f = rgba_hex(0x7A808AFF);
+    pub const TEXT_MUTED: Vec4f = rgba_hex(0x575C66FF);
+    pub const TEXT_PIVOT_IDLE: Vec4f = rgba_hex(0x474B52FF);
+    pub const HAIRLINE: Vec4f = rgba_hex(0x242830FF);
+    pub const HAIRLINE_SOFT: Vec4f = rgba_hex(0x1F232BFF);
+    pub const HAIRLINE_STRONG: Vec4f = rgba_hex(0x575D68FF);
+    pub const SWITCH_BORDER_IDLE: Vec4f = rgba_hex(0xFFFFFFB8);
+    pub const TRANSPARENT: Vec4f = rgba_hex(0x00000000);
+    pub const ERROR: Vec4f = rgba_hex(0xE57373FF);
 }

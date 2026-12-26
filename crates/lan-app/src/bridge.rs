@@ -1,10 +1,16 @@
 // Dedicated Tokio <-> Makepad async bridge using crossbeam_channel + SignalToUI.
+// Wires real Slice 1 + Slice 2 + Slice 3 backend clients: Discover, Search, Player, Auth.
 // UI thread never blocks on network I/O or image decoding.
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::sync::Arc;
 
 use bili_core::api::discover::{CoverImageData, DiscoverChannel, DiscoverClient, FeedCard};
+use bili_core::api::player::{CommentItem, CommentSortMode, PlayerClient, VideoDetail};
+use bili_core::api::search::{HotSearchWord, SearchClient};
+use bili_core::auth::{AuthService, QrCodeChallenge, QrPollState};
+use bili_core::http::BiliHttpClient;
+use bili_core::session::{AccountCookieSession, MemorySessionStore, SessionManager};
 use crossbeam_channel::{unbounded, Receiver, Sender};
 use makepad_widgets::SignalToUI;
 use tokio::sync::{mpsc, Semaphore};
@@ -16,12 +22,31 @@ pub enum CoreCommand {
     LoadChannel {
         channel: DiscoverChannel,
         page: u32,
-        #[allow(dead_code)]
-        force_refresh: bool,
     },
     FetchCover {
         url: String,
     },
+    LoadTrending,
+    SearchVideos {
+        keyword: String,
+        page: u32,
+    },
+    LoadVideoDetail {
+        bvid: String,
+    },
+    LoadComments {
+        aid: u64,
+        sort: CommentSortMode,
+        page: u32,
+    },
+    RequestWebQr,
+    PollWebQr {
+        qrcode_key: String,
+    },
+    ImportCookie {
+        raw_header: String,
+    },
+    Logout,
 }
 
 #[derive(Debug)]
@@ -43,6 +68,45 @@ pub enum CoreEvent {
     CoverFailed {
         url: String,
     },
+    TrendingLoaded {
+        words: Vec<HotSearchWord>,
+    },
+    TrendingFailed,
+    SearchResultsLoaded {
+        keyword: String,
+        cards: Vec<FeedCard>,
+    },
+    SearchFailed {
+        keyword: String,
+        message: String,
+    },
+    VideoDetailLoaded {
+        detail: VideoDetail,
+    },
+    VideoDetailFailed {
+        message: String,
+    },
+    CommentsLoaded {
+        aid: u64,
+        sort: CommentSortMode,
+        items: Vec<CommentItem>,
+    },
+    CommentsFailed {
+        aid: u64,
+    },
+    QrChallengeReady {
+        challenge: QrCodeChallenge,
+    },
+    QrPollUpdated {
+        state: QrPollState,
+    },
+    AuthSessionConfirmed {
+        session: AccountCookieSession,
+    },
+    AuthFailed {
+        message: String,
+    },
+    LoggedOut,
 }
 
 pub struct CoreBridge {
@@ -75,7 +139,7 @@ impl CoreBridge {
                 };
 
                 rt.block_on(async move {
-                    let client = match DiscoverClient::new_guest() {
+                    let discover = match DiscoverClient::new_guest() {
                         Ok(c) => Arc::new(c),
                         Err(err) => {
                             let _ = event_tx.send(CoreEvent::ChannelFailed {
@@ -86,21 +150,31 @@ impl CoreBridge {
                             return;
                         }
                     };
+
+                    // In-memory session store until platform secure keystore is supplied.
+                    let store = Arc::new(MemorySessionStore::new());
+                    let sessions = SessionManager::new(store);
+                    let api_http = BiliHttpClient::new(sessions.clone()).ok();
+                    let search_client = api_http
+                        .as_ref()
+                        .map(|h| Arc::new(SearchClient::new(h.clone())));
+                    let player_client = api_http
+                        .as_ref()
+                        .map(|h| Arc::new(PlayerClient::new(h.clone())));
+                    let auth_service = api_http
+                        .as_ref()
+                        .map(|h| Arc::new(AuthService::new(h.clone())));
+
                     let cover_sem = Arc::new(Semaphore::new(MAX_CONCURRENT_COVERS));
 
                     while let Some(cmd) = cmd_rx.recv().await {
                         match cmd {
-                            CoreCommand::LoadChannel {
-                                channel,
-                                page,
-                                force_refresh: _,
-                            } => {
-                                let client = Arc::clone(&client);
+                            CoreCommand::LoadChannel { channel, page } => {
+                                let client = Arc::clone(&discover);
                                 let tx = event_tx.clone();
                                 tokio::spawn(async move {
                                     match client.fetch_channel(channel, page).await {
                                         Ok(cards) => {
-                                            // ranking/v2 (Partition) returns a single snapshot list.
                                             let has_more = channel != DiscoverChannel::Partition
                                                 && !cards.is_empty();
                                             let _ = tx.send(CoreEvent::ChannelLoaded {
@@ -121,7 +195,7 @@ impl CoreBridge {
                                 });
                             }
                             CoreCommand::FetchCover { url } => {
-                                let client = Arc::clone(&client);
+                                let client = Arc::clone(&discover);
                                 let sem = Arc::clone(&cover_sem);
                                 let tx = event_tx.clone();
                                 tokio::spawn(async move {
@@ -136,6 +210,176 @@ impl CoreBridge {
                                             let _ = tx.send(CoreEvent::CoverFailed { url });
                                         }
                                     }
+                                    SignalToUI::set_ui_signal();
+                                });
+                            }
+                            CoreCommand::LoadTrending => {
+                                let Some(search) = search_client.as_ref().map(Arc::clone) else {
+                                    let _ = event_tx.send(CoreEvent::TrendingFailed);
+                                    SignalToUI::set_ui_signal();
+                                    continue;
+                                };
+                                let tx = event_tx.clone();
+                                tokio::spawn(async move {
+                                    match search.fetch_trending().await {
+                                        Ok(words) => {
+                                            let _ = tx.send(CoreEvent::TrendingLoaded { words });
+                                        }
+                                        Err(_) => {
+                                            let _ = tx.send(CoreEvent::TrendingFailed);
+                                        }
+                                    }
+                                    SignalToUI::set_ui_signal();
+                                });
+                            }
+                            CoreCommand::SearchVideos { keyword, page } => {
+                                let Some(search) = search_client.as_ref().map(Arc::clone) else {
+                                    let _ = event_tx.send(CoreEvent::SearchFailed {
+                                        keyword,
+                                        message: "搜索服务未就绪".to_string(),
+                                    });
+                                    SignalToUI::set_ui_signal();
+                                    continue;
+                                };
+                                let tx = event_tx.clone();
+                                tokio::spawn(async move {
+                                    match search.search_videos(&keyword, page).await {
+                                        Ok(cards) => {
+                                            let _ = tx.send(CoreEvent::SearchResultsLoaded {
+                                                keyword,
+                                                cards,
+                                            });
+                                        }
+                                        Err(err) => {
+                                            let _ = tx.send(CoreEvent::SearchFailed {
+                                                keyword,
+                                                message: err.to_string(),
+                                            });
+                                        }
+                                    }
+                                    SignalToUI::set_ui_signal();
+                                });
+                            }
+                            CoreCommand::LoadVideoDetail { bvid } => {
+                                let Some(player) = player_client.as_ref().map(Arc::clone) else {
+                                    let _ = event_tx.send(CoreEvent::VideoDetailFailed {
+                                        message: "播放器接口未就绪".to_string(),
+                                    });
+                                    SignalToUI::set_ui_signal();
+                                    continue;
+                                };
+                                let tx = event_tx.clone();
+                                tokio::spawn(async move {
+                                    match player.fetch_video_detail(&bvid).await {
+                                        Ok(detail) => {
+                                            let _ =
+                                                tx.send(CoreEvent::VideoDetailLoaded { detail });
+                                        }
+                                        Err(err) => {
+                                            let _ = tx.send(CoreEvent::VideoDetailFailed {
+                                                message: err.to_string(),
+                                            });
+                                        }
+                                    }
+                                    SignalToUI::set_ui_signal();
+                                });
+                            }
+                            CoreCommand::LoadComments { aid, sort, page } => {
+                                let Some(player) = player_client.as_ref().map(Arc::clone) else {
+                                    let _ = event_tx.send(CoreEvent::CommentsFailed { aid });
+                                    SignalToUI::set_ui_signal();
+                                    continue;
+                                };
+                                let tx = event_tx.clone();
+                                tokio::spawn(async move {
+                                    match player.fetch_comments(aid, sort, page).await {
+                                        Ok(items) => {
+                                            let _ = tx.send(CoreEvent::CommentsLoaded {
+                                                aid,
+                                                sort,
+                                                items,
+                                            });
+                                        }
+                                        Err(_) => {
+                                            let _ = tx.send(CoreEvent::CommentsFailed { aid });
+                                        }
+                                    }
+                                    SignalToUI::set_ui_signal();
+                                });
+                            }
+                            CoreCommand::RequestWebQr => {
+                                let Some(auth) = auth_service.as_ref().map(Arc::clone) else {
+                                    let _ = event_tx.send(CoreEvent::AuthFailed {
+                                        message: "认证服务未就绪".to_string(),
+                                    });
+                                    SignalToUI::set_ui_signal();
+                                    continue;
+                                };
+                                let tx = event_tx.clone();
+                                tokio::spawn(async move {
+                                    match auth.request_web_qr().await {
+                                        Ok(challenge) => {
+                                            let _ =
+                                                tx.send(CoreEvent::QrChallengeReady { challenge });
+                                        }
+                                        Err(err) => {
+                                            let _ = tx.send(CoreEvent::AuthFailed {
+                                                message: err.to_string(),
+                                            });
+                                        }
+                                    }
+                                    SignalToUI::set_ui_signal();
+                                });
+                            }
+                            CoreCommand::PollWebQr { qrcode_key } => {
+                                let Some(auth) = auth_service.as_ref().map(Arc::clone) else {
+                                    continue;
+                                };
+                                let tx = event_tx.clone();
+                                tokio::spawn(async move {
+                                    match auth.poll_web_qr(&qrcode_key).await {
+                                        Ok(state) => {
+                                            let _ = tx.send(CoreEvent::QrPollUpdated { state });
+                                        }
+                                        Err(err) => {
+                                            let _ = tx.send(CoreEvent::AuthFailed {
+                                                message: err.to_string(),
+                                            });
+                                        }
+                                    }
+                                    SignalToUI::set_ui_signal();
+                                });
+                            }
+                            CoreCommand::ImportCookie { raw_header } => {
+                                let Some(auth) = auth_service.as_ref().map(Arc::clone) else {
+                                    let _ = event_tx.send(CoreEvent::AuthFailed {
+                                        message: "认证服务未就绪".to_string(),
+                                    });
+                                    SignalToUI::set_ui_signal();
+                                    continue;
+                                };
+                                let tx = event_tx.clone();
+                                tokio::spawn(async move {
+                                    match auth.import_cookie(&raw_header).await {
+                                        Ok(session) => {
+                                            let _ = tx
+                                                .send(CoreEvent::AuthSessionConfirmed { session });
+                                        }
+                                        Err(err) => {
+                                            let _ = tx.send(CoreEvent::AuthFailed {
+                                                message: err.to_string(),
+                                            });
+                                        }
+                                    }
+                                    SignalToUI::set_ui_signal();
+                                });
+                            }
+                            CoreCommand::Logout => {
+                                let sessions = sessions.clone();
+                                let tx = event_tx.clone();
+                                tokio::spawn(async move {
+                                    let _ = sessions.logout_active().await;
+                                    let _ = tx.send(CoreEvent::LoggedOut);
                                     SignalToUI::set_ui_signal();
                                 });
                             }

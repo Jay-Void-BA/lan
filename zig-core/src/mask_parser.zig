@@ -105,8 +105,8 @@ pub const MaskDecoder = struct {
             .mobmask => new_mob_header = try parseMobMaskHeader(input),
         }
 
-        const copy = if (input.len == 0)
-            &.{}
+        const copy: []u8 = if (input.len == 0)
+            &[_]u8{}
         else
             self.allocator.dupe(u8, input) catch return error.OutOfMemory;
 

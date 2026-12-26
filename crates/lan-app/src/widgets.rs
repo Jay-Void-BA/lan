@@ -1,158 +1,115 @@
-// Reusable Makepad 2.0 widgets, custom SVG Vector icons, GPU rounded cover mask,
-// and frameless dual-column FeedList (PortalList + Metro Pivot swipe bounce).
+// Metro UI v3 reusable widgets, crisp 1.5px SVG Vector icons, borderless GPU shaders,
+// WP Razor Toggle, frameless dual-column FeedList, SearchResultList, and CommentList.
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::collections::HashMap;
 
 use bili_core::api::discover::{format_count_cn, format_duration, FeedCard};
+use bili_core::api::player::CommentItem;
 use makepad_widgets::image_cache::ImageCacheImpl;
 use makepad_widgets::makepad_platform::event::TouchState;
 use makepad_widgets::*;
 
-use crate::state::{truncate_display_width, AppState, UiIntent};
-use crate::theme::ThemeMode;
+use crate::state::{strip_middle_dots, truncate_display_width, AppState, OverlayPage, UiIntent};
+use crate::theme::palette;
 
 script_mod! {
     use mod.prelude.widgets.*
     use mod.widgets.*
 
-    // Custom vector icons (dual dark/light variants guarantee WCAG AA contrast in both themes).
-    mod.widgets.IconDiscoverActiveDark = Vector {
+    // ---------------- Crisp 1.5px SVG Vector Icons (OLED Pure Black v3) ----------------
+    mod.widgets.IconSearch = Vector {
+        width: 17 height: 17 viewbox: vec4(0 0 24 24)
+        Path { d: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z" fill: false stroke: #x7A808A stroke_width: 1.6 stroke_linecap: "round" stroke_linejoin: "round" }
+        Path { d: "M21 21l-4.35-4.35" fill: false stroke: #x7A808A stroke_width: 1.6 stroke_linecap: "round" stroke_linejoin: "round" }
+    }
+    mod.widgets.IconSearchCyan = Vector {
+        width: 17 height: 17 viewbox: vec4(0 0 24 24)
+        Path { d: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z" fill: false stroke: #x1BA1E2 stroke_width: 1.6 stroke_linecap: "round" stroke_linejoin: "round" }
+        Path { d: "M21 21l-4.35-4.35" fill: false stroke: #x1BA1E2 stroke_width: 1.6 stroke_linecap: "round" stroke_linejoin: "round" }
+    }
+    mod.widgets.IconSettings = Vector {
+        width: 19 height: 19 viewbox: vec4(0 0 24 24)
+        Path { d: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" fill: false stroke: #x757B86 stroke_width: 1.5 stroke_linecap: "round" stroke_linejoin: "round" }
+        Path { d: "M12 3v2M12 19v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M3 12h2M19 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" fill: false stroke: #x757B86 stroke_width: 1.5 stroke_linecap: "round" }
+    }
+    mod.widgets.IconBack = Vector {
         width: 22 height: 22 viewbox: vec4(0 0 24 24)
-        Path { d: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z" fill: false stroke: #x7CA3D1 stroke_width: 1.9 stroke_linecap: "round" stroke_linejoin: "round" }
-        Path { d: "M16.2 7.8l-2.1 6.3-6.3 2.1 2.1-6.3z" fill: false stroke: #x7CA3D1 stroke_width: 1.9 stroke_linecap: "round" stroke_linejoin: "round" }
+        Path { d: "M15 18l-6-6 6-6" fill: false stroke: #xFFFFFF stroke_width: 1.7 stroke_linecap: "round" stroke_linejoin: "round" }
     }
-    mod.widgets.IconDiscoverInactiveDark = Vector {
-        width: 22 height: 22 viewbox: vec4(0 0 24 24)
-        Path { d: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z" fill: false stroke: #x9499A3 stroke_width: 1.8 stroke_linecap: "round" stroke_linejoin: "round" }
-        Path { d: "M16.2 7.8l-2.1 6.3-6.3 2.1 2.1-6.3z" fill: false stroke: #x9499A3 stroke_width: 1.8 stroke_linecap: "round" stroke_linejoin: "round" }
-    }
-    mod.widgets.IconDiscoverActiveLight = Vector {
-        width: 22 height: 22 viewbox: vec4(0 0 24 24)
-        Path { d: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z" fill: false stroke: #x3A5F8A stroke_width: 1.9 stroke_linecap: "round" stroke_linejoin: "round" }
-        Path { d: "M16.2 7.8l-2.1 6.3-6.3 2.1 2.1-6.3z" fill: false stroke: #x3A5F8A stroke_width: 1.9 stroke_linecap: "round" stroke_linejoin: "round" }
-    }
-    mod.widgets.IconDiscoverInactiveLight = Vector {
-        width: 22 height: 22 viewbox: vec4(0 0 24 24)
-        Path { d: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z" fill: false stroke: #x5A5F6A stroke_width: 1.8 stroke_linecap: "round" stroke_linejoin: "round" }
-        Path { d: "M16.2 7.8l-2.1 6.3-6.3 2.1 2.1-6.3z" fill: false stroke: #x5A5F6A stroke_width: 1.8 stroke_linecap: "round" stroke_linejoin: "round" }
-    }
-
-    mod.widgets.IconDynamicActiveDark = Vector {
-        width: 22 height: 22 viewbox: vec4(0 0 24 24)
-        Path { d: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" fill: false stroke: #x7CA3D1 stroke_width: 1.9 stroke_linecap: "round" stroke_linejoin: "round" }
-        Path { d: "M19 17v4M17 19h4" fill: false stroke: #x7CA3D1 stroke_width: 1.9 stroke_linecap: "round" }
-    }
-    mod.widgets.IconDynamicInactiveDark = Vector {
-        width: 22 height: 22 viewbox: vec4(0 0 24 24)
-        Path { d: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" fill: false stroke: #x9499A3 stroke_width: 1.8 stroke_linecap: "round" stroke_linejoin: "round" }
-        Path { d: "M19 17v4M17 19h4" fill: false stroke: #x9499A3 stroke_width: 1.8 stroke_linecap: "round" }
-    }
-    mod.widgets.IconDynamicActiveLight = Vector {
-        width: 22 height: 22 viewbox: vec4(0 0 24 24)
-        Path { d: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" fill: false stroke: #x3A5F8A stroke_width: 1.9 stroke_linecap: "round" stroke_linejoin: "round" }
-        Path { d: "M19 17v4M17 19h4" fill: false stroke: #x3A5F8A stroke_width: 1.9 stroke_linecap: "round" }
-    }
-    mod.widgets.IconDynamicInactiveLight = Vector {
-        width: 22 height: 22 viewbox: vec4(0 0 24 24)
-        Path { d: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" fill: false stroke: #x5A5F6A stroke_width: 1.8 stroke_linecap: "round" stroke_linejoin: "round" }
-        Path { d: "M19 17v4M17 19h4" fill: false stroke: #x5A5F6A stroke_width: 1.8 stroke_linecap: "round" }
-    }
-
-    mod.widgets.IconLibraryActiveDark = Vector {
-        width: 22 height: 22 viewbox: vec4(0 0 24 24)
-        Path { d: "M4 6h16v13H4z" fill: false stroke: #x7CA3D1 stroke_width: 1.9 stroke_linecap: "round" stroke_linejoin: "round" }
-        Path { d: "M7 3h10" fill: false stroke: #x7CA3D1 stroke_width: 1.9 stroke_linecap: "round" }
-        Path { d: "M10 9.5l5 3-5 3z" fill: false stroke: #x7CA3D1 stroke_width: 1.8 stroke_linecap: "round" stroke_linejoin: "round" }
-    }
-    mod.widgets.IconLibraryInactiveDark = Vector {
-        width: 22 height: 22 viewbox: vec4(0 0 24 24)
-        Path { d: "M4 6h16v13H4z" fill: false stroke: #x9499A3 stroke_width: 1.8 stroke_linecap: "round" stroke_linejoin: "round" }
-        Path { d: "M7 3h10" fill: false stroke: #x9499A3 stroke_width: 1.8 stroke_linecap: "round" }
-        Path { d: "M10 9.5l5 3-5 3z" fill: false stroke: #x9499A3 stroke_width: 1.7 stroke_linecap: "round" stroke_linejoin: "round" }
-    }
-    mod.widgets.IconLibraryActiveLight = Vector {
-        width: 22 height: 22 viewbox: vec4(0 0 24 24)
-        Path { d: "M4 6h16v13H4z" fill: false stroke: #x3A5F8A stroke_width: 1.9 stroke_linecap: "round" stroke_linejoin: "round" }
-        Path { d: "M7 3h10" fill: false stroke: #x3A5F8A stroke_width: 1.9 stroke_linecap: "round" }
-        Path { d: "M10 9.5l5 3-5 3z" fill: false stroke: #x3A5F8A stroke_width: 1.8 stroke_linecap: "round" stroke_linejoin: "round" }
-    }
-    mod.widgets.IconLibraryInactiveLight = Vector {
-        width: 22 height: 22 viewbox: vec4(0 0 24 24)
-        Path { d: "M4 6h16v13H4z" fill: false stroke: #x5A5F6A stroke_width: 1.8 stroke_linecap: "round" stroke_linejoin: "round" }
-        Path { d: "M7 3h10" fill: false stroke: #x5A5F6A stroke_width: 1.8 stroke_linecap: "round" }
-        Path { d: "M10 9.5l5 3-5 3z" fill: false stroke: #x5A5F6A stroke_width: 1.7 stroke_linecap: "round" stroke_linejoin: "round" }
-    }
-
-    mod.widgets.IconProfileActiveDark = Vector {
-        width: 22 height: 22 viewbox: vec4(0 0 24 24)
-        Path { d: "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" fill: false stroke: #x7CA3D1 stroke_width: 1.9 stroke_linecap: "round" stroke_linejoin: "round" }
-        Path { d: "M5 20a7 7 0 0 1 14 0" fill: false stroke: #x7CA3D1 stroke_width: 1.9 stroke_linecap: "round" stroke_linejoin: "round" }
-    }
-    mod.widgets.IconProfileInactiveDark = Vector {
-        width: 22 height: 22 viewbox: vec4(0 0 24 24)
-        Path { d: "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" fill: false stroke: #x9499A3 stroke_width: 1.8 stroke_linecap: "round" stroke_linejoin: "round" }
-        Path { d: "M5 20a7 7 0 0 1 14 0" fill: false stroke: #x9499A3 stroke_width: 1.8 stroke_linecap: "round" stroke_linejoin: "round" }
-    }
-    mod.widgets.IconProfileActiveLight = Vector {
-        width: 22 height: 22 viewbox: vec4(0 0 24 24)
-        Path { d: "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" fill: false stroke: #x3A5F8A stroke_width: 1.9 stroke_linecap: "round" stroke_linejoin: "round" }
-        Path { d: "M5 20a7 7 0 0 1 14 0" fill: false stroke: #x3A5F8A stroke_width: 1.9 stroke_linecap: "round" stroke_linejoin: "round" }
-    }
-    mod.widgets.IconProfileInactiveLight = Vector {
-        width: 22 height: 22 viewbox: vec4(0 0 24 24)
-        Path { d: "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" fill: false stroke: #x5A5F6A stroke_width: 1.8 stroke_linecap: "round" stroke_linejoin: "round" }
-        Path { d: "M5 20a7 7 0 0 1 14 0" fill: false stroke: #x5A5F6A stroke_width: 1.8 stroke_linecap: "round" stroke_linejoin: "round" }
-    }
-
-    mod.widgets.IconSearchDark = Vector {
-        width: 18 height: 18 viewbox: vec4(0 0 24 24)
-        Path { d: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z" fill: false stroke: #x9499A3 stroke_width: 1.8 stroke_linecap: "round" stroke_linejoin: "round" }
-        Path { d: "M21 21l-4.35-4.35" fill: false stroke: #x9499A3 stroke_width: 1.8 stroke_linecap: "round" stroke_linejoin: "round" }
-    }
-    mod.widgets.IconSearchLight = Vector {
-        width: 18 height: 18 viewbox: vec4(0 0 24 24)
-        Path { d: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z" fill: false stroke: #x5A5F6A stroke_width: 1.8 stroke_linecap: "round" stroke_linejoin: "round" }
-        Path { d: "M21 21l-4.35-4.35" fill: false stroke: #x5A5F6A stroke_width: 1.8 stroke_linecap: "round" stroke_linejoin: "round" }
-    }
-
-    mod.widgets.IconSettingsDark = Vector {
+    mod.widgets.IconCloseDown = Vector {
         width: 20 height: 20 viewbox: vec4(0 0 24 24)
-        Path { d: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" fill: false stroke: #x9499A3 stroke_width: 1.7 stroke_linecap: "round" stroke_linejoin: "round" }
-        Path { d: "M12 3v2M12 19v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M3 12h2M19 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" fill: false stroke: #x9499A3 stroke_width: 1.7 stroke_linecap: "round" }
+        Path { d: "M6 9l6 6 6-6" fill: false stroke: #xB8BEC8 stroke_width: 1.6 stroke_linecap: "round" stroke_linejoin: "round" }
     }
-    mod.widgets.IconSettingsLight = Vector {
-        width: 20 height: 20 viewbox: vec4(0 0 24 24)
-        Path { d: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" fill: false stroke: #x5A5F6A stroke_width: 1.7 stroke_linecap: "round" stroke_linejoin: "round" }
-        Path { d: "M12 3v2M12 19v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M3 12h2M19 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" fill: false stroke: #x5A5F6A stroke_width: 1.7 stroke_linecap: "round" }
+    mod.widgets.IconPlayMini = Vector {
+        width: 10 height: 10 viewbox: vec4(0 0 24 24)
+        Path { d: "M6 4l14 8-14 8z" fill: false stroke: #xFFFFFF stroke_width: 2.0 stroke_linecap: "round" stroke_linejoin: "round" }
     }
-
-    mod.widgets.IconBackDark = Vector {
+    mod.widgets.IconPlayStage = Vector {
+        width: 18 height: 18 viewbox: vec4(0 0 24 24)
+        Path { d: "M7 5l12 7-12 7z" fill: false stroke: #xFFFFFF stroke_width: 1.7 stroke_linecap: "round" stroke_linejoin: "round" }
+    }
+    mod.widgets.IconPauseStage = Vector {
+        width: 18 height: 18 viewbox: vec4(0 0 24 24)
+        Path { d: "M8 5v14M16 5v14" fill: false stroke: #xFFFFFF stroke_width: 2.0 stroke_linecap: "round" }
+    }
+    mod.widgets.IconFullscreen = Vector {
+        width: 17 height: 17 viewbox: vec4(0 0 24 24)
+        Path { d: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill: false stroke: #xFFFFFF stroke_width: 1.6 stroke_linecap: "round" stroke_linejoin: "round" }
+    }
+    mod.widgets.IconMore = Vector {
+        width: 18 height: 18 viewbox: vec4(0 0 24 24)
+        Path { d: "M12 5v1M12 11.5v1M12 18v1" fill: false stroke: #xFFFFFF stroke_width: 2.4 stroke_linecap: "round" }
+    }
+    mod.widgets.IconHeart = Vector {
+        width: 21 height: 21 viewbox: vec4(0 0 24 24)
+        Path { d: "M12 20s-7-4.5-8.6-8.4C2 8.2 4.3 5 7.5 5c1.9 0 3.4 1 4.5 2.5C13.1 6 14.6 5 16.5 5 19.7 5 22 8.2 20.6 11.6 19 15.5 12 20 12 20z" fill: false stroke: #xE6EBF2 stroke_width: 1.5 stroke_linecap: "round" stroke_linejoin: "round" }
+    }
+    mod.widgets.IconHeartActive = Vector {
+        width: 21 height: 21 viewbox: vec4(0 0 24 24)
+        Path { d: "M12 20s-7-4.5-8.6-8.4C2 8.2 4.3 5 7.5 5c1.9 0 3.4 1 4.5 2.5C13.1 6 14.6 5 16.5 5 19.7 5 22 8.2 20.6 11.6 19 15.5 12 20 12 20z" fill: false stroke: #x38BDF8 stroke_width: 1.8 stroke_linecap: "round" stroke_linejoin: "round" }
+    }
+    mod.widgets.IconCoin = Vector {
+        width: 21 height: 21 viewbox: vec4(0 0 24 24)
+        Path { d: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z" fill: false stroke: #xE6EBF2 stroke_width: 1.5 stroke_linecap: "round" }
+        Path { d: "M9 9h6M12 9v7" fill: false stroke: #xE6EBF2 stroke_width: 1.5 stroke_linecap: "round" }
+    }
+    mod.widgets.IconCoinActive = Vector {
+        width: 21 height: 21 viewbox: vec4(0 0 24 24)
+        Path { d: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z" fill: false stroke: #x38BDF8 stroke_width: 1.8 stroke_linecap: "round" }
+        Path { d: "M9 9h6M12 9v7" fill: false stroke: #x38BDF8 stroke_width: 1.8 stroke_linecap: "round" }
+    }
+    mod.widgets.IconStar = Vector {
+        width: 21 height: 21 viewbox: vec4(0 0 24 24)
+        Path { d: "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9-4.3-4.1 5.9-.8z" fill: false stroke: #xE6EBF2 stroke_width: 1.5 stroke_linecap: "round" stroke_linejoin: "round" }
+    }
+    mod.widgets.IconStarActive = Vector {
+        width: 21 height: 21 viewbox: vec4(0 0 24 24)
+        Path { d: "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9-4.3-4.1 5.9-.8z" fill: false stroke: #x38BDF8 stroke_width: 1.8 stroke_linecap: "round" stroke_linejoin: "round" }
+    }
+    mod.widgets.IconComment = Vector {
+        width: 21 height: 21 viewbox: vec4(0 0 24 24)
+        Path { d: "M4 5h16v11H8l-4 4z" fill: false stroke: #xE6EBF2 stroke_width: 1.5 stroke_linecap: "round" stroke_linejoin: "round" }
+    }
+    mod.widgets.IconShare = Vector {
+        width: 21 height: 21 viewbox: vec4(0 0 24 24)
+        Path { d: "M14 5l6 6-6 6" fill: false stroke: #xE6EBF2 stroke_width: 1.5 stroke_linecap: "round" stroke_linejoin: "round" }
+        Path { d: "M20 11H9a5 5 0 0 0-5 5v3" fill: false stroke: #xE6EBF2 stroke_width: 1.5 stroke_linecap: "round" stroke_linejoin: "round" }
+    }
+    mod.widgets.IconGuestGlyph = Vector {
         width: 22 height: 22 viewbox: vec4(0 0 24 24)
-        Path { d: "M15 18l-6-6 6-6" fill: false stroke: #xECEDF0 stroke_width: 2.0 stroke_linecap: "round" stroke_linejoin: "round" }
-    }
-    mod.widgets.IconBackLight = Vector {
-        width: 22 height: 22 viewbox: vec4(0 0 24 24)
-        Path { d: "M15 18l-6-6 6-6" fill: false stroke: #x141518 stroke_width: 2.0 stroke_linecap: "round" stroke_linejoin: "round" }
+        Path { d: "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" fill: false stroke: #x8A909B stroke_width: 1.5 stroke_linecap: "round" }
+        Path { d: "M5 20a7 7 0 0 1 14 0" fill: false stroke: #x8A909B stroke_width: 1.5 stroke_linecap: "round" }
     }
 
-    mod.widgets.IconChevronDark = Vector {
-        width: 16 height: 16 viewbox: vec4(0 0 24 24)
-        Path { d: "M9 18l6-6-6-6" fill: false stroke: #x686D78 stroke_width: 1.8 stroke_linecap: "round" stroke_linejoin: "round" }
-    }
-    mod.widgets.IconChevronLight = Vector {
-        width: 16 height: 16 viewbox: vec4(0 0 24 24)
-        Path { d: "M9 18l6-6-6-6" fill: false stroke: #x767B85 stroke_width: 1.8 stroke_linecap: "round" stroke_linejoin: "round" }
-    }
-
-    // GPU rounded-corner cutout mask placed between cover Images and overlay corner badges.
+    // ---------------- GPU Mask & Borderless Scrim Shaders ----------------
     mod.widgets.CornerMask = View {
         width: Fill
         height: Fill
         show_bg: true
         draw_bg +: {
             color: #x000000
-            radius: uniform(6.0)
+            radius: uniform(4.0)
             pixel: fn() {
                 let p = self.pos * self.rect_size
                 let half = self.rect_size * 0.5
@@ -165,6 +122,128 @@ script_mod! {
         }
     }
 
+    // Smooth borderless bottom scrim shader for video cover text (zero black pill capsules).
+    mod.widgets.CoverScrim = View {
+        width: Fill
+        height: Fill
+        show_bg: true
+        draw_bg +: {
+            pixel: fn() {
+                let t = clamp(self.pos.y 0.0 1.0)
+                let a = t * t * 0.82
+                return vec4(0.0 0.0 0.0 a)
+            }
+        }
+    }
+
+    // Deeper smooth scrim for Story / Player bottom overlays.
+    mod.widgets.DeepBottomScrim = View {
+        width: Fill
+        height: Fill
+        show_bg: true
+        draw_bg +: {
+            pixel: fn() {
+                let t = clamp(self.pos.y 0.0 1.0)
+                let a = t * (0.25 + 0.67 * t)
+                return vec4(0.0 0.0 0.0 clamp(a 0.0 0.92))
+            }
+        }
+    }
+
+    // Smooth top scrim for Story / Player top controls.
+    mod.widgets.TopScrim = View {
+        width: Fill
+        height: Fill
+        show_bg: true
+        draw_bg +: {
+            pixel: fn() {
+                let t = clamp(1.0 - self.pos.y 0.0 1.0)
+                let a = t * t * 0.80
+                return vec4(0.0 0.0 0.0 a)
+            }
+        }
+    }
+
+    // Pure OLED #x000000 fade strip backing bottom borderless search dock.
+    mod.widgets.SearchDockScrim = View {
+        width: Fill
+        height: Fill
+        show_bg: true
+        draw_bg +: {
+            pixel: fn() {
+                let t = clamp(self.pos.y / 0.34 0.0 1.0)
+                let a = t * (2.0 - t)
+                return vec4(0.0 0.0 0.0 a)
+            }
+        }
+    }
+
+    // Subtle vertical #x1BA1E2 edge cue indicating right-swipe opens Negative-1 Story.
+    mod.widgets.StoryEdgeCue = View {
+        width: 2.5
+        height: 44
+        show_bg: true
+        draw_bg +: {
+            pixel: fn() {
+                let d = abs(self.pos.y - 0.5) * 2.0
+                let a = max(1.0 - d * d 0.0) * 0.72
+                return vec4(0.106 * a 0.631 * a 0.886 * a a)
+            }
+        }
+    }
+
+    // Authentic Windows Phone razor rectangular toggle switch (44x20dp, 2dp chamfer).
+    mod.widgets.WpToggle = RoundedView {
+        width: 44
+        height: 20
+        flow: Overlay
+        show_bg: true
+        new_batch: true
+        draw_bg.color: #x00000000
+        draw_bg.border_color: #x1BA1E2
+        draw_bg.border_size: 1.5
+        draw_bg.border_radius: 2.0
+
+        track_pad := View {
+            width: Fill
+            height: Fill
+            padding: Inset { left: 2.5 right: 2.5 top: 2.5 bottom: 2.5 }
+
+            toggle_track := SolidView {
+                width: Fill
+                height: Fill
+                show_bg: true
+                draw_bg.color: #x1BA1E2
+            }
+        }
+
+        thumb_row := View {
+            width: Fill
+            height: Fill
+            flow: Right
+            align: Align { x: 0.0 y: 0.5 }
+
+            thumb_left_spacer := View {
+                width: Fill
+                height: 1
+            }
+
+            toggle_thumb := SolidView {
+                width: 10
+                height: 20
+                show_bg: true
+                draw_bg.color: #xFFFFFF
+            }
+
+            thumb_right_spacer := View {
+                width: Fill
+                height: 1
+                visible: false
+            }
+        }
+    }
+
+    // ---------------- Frameless Metro Video Card (16:10 + Bottom Scrim) ----------------
     mod.widgets.VideoCard = View {
         width: Fill
         height: Fit
@@ -178,7 +257,7 @@ script_mod! {
 
             cover_box := View {
                 width: Fill
-                height: 114
+                height: 112
                 flow: Overlay
                 clip_x: true
                 clip_y: true
@@ -187,7 +266,7 @@ script_mod! {
                     width: Fill
                     height: Fill
                     show_bg: true
-                    draw_bg.color: #x141518
+                    draw_bg.color: #x0A0B0D
                 }
 
                 cover_blur_bg := Image {
@@ -201,7 +280,7 @@ script_mod! {
                     width: Fill
                     height: Fill
                     show_bg: true
-                    draw_bg.color: #x090C1070
+                    draw_bg.color: #x00000070
                     visible: false
                 }
 
@@ -219,61 +298,87 @@ script_mod! {
                     visible: false
                 }
 
-                corner_mask := mod.widgets.CornerMask {}
+                // Borderless bottom gradient scrim (height 44dp ~= 39% of 112dp cover).
+                scrim_align := View {
+                    width: Fill
+                    height: Fill
+                    flow: Down
+                    align: Align { x: 0.0 y: 1.0 }
 
+                    cover_scrim := mod.widgets.CoverScrim {
+                        width: Fill
+                        height: 44
+                    }
+                }
+
+                corner_mask := mod.widgets.CornerMask {
+                    draw_bg +: {
+                        color: #x000000
+                        radius: 4.0
+                    }
+                }
+
+                // Borderless crisp white metadata directly over gradient scrim.
                 badge_layer := View {
                     width: Fill
                     height: Fill
                     flow: Down
                     align: Align { x: 0.0 y: 1.0 }
-                    padding: 5
+                    padding: Inset { left: 6 right: 6 top: 0 bottom: 5 }
 
                     badge_row := View {
                         width: Fill
                         height: Fit
                         flow: Right
                         align: Align { x: 0.0 y: 0.5 }
+                        spacing: 3
 
-                        play_badge := RoundedView {
+                        play_icon := View {
                             width: Fit
                             height: Fit
-                            padding: Inset { left: 5 right: 5 top: 2 bottom: 2 }
-                            show_bg: true
-                            new_batch: true
-                            draw_bg.color: #x090C10CC
-                            draw_bg.border_radius: 3.0
+                            align: Align { x: 0.5 y: 0.5 }
+                            mod.widgets.IconPlayMini {}
+                        }
 
-                            play_label := Label {
-                                width: Fit
-                                height: Fit
-                                draw_text +: {
-                                    color: #xECEDF0
-                                    text_style +: { font_size: 10.0 }
-                                }
-                                text: ""
+                        live_dot := SolidView {
+                            width: 4
+                            height: 4
+                            show_bg: true
+                            draw_bg.color: #xE53935
+                            visible: false
+                        }
+
+                        live_word := Label {
+                            width: Fit
+                            height: Fit
+                            visible: false
+                            draw_text +: {
+                                color: #xFFFFFF
+                                text_style: mod.themes.lan_font_bold { font_size: 9.5 }
                             }
+                            text: "LIVE"
+                        }
+
+                        play_label := Label {
+                            width: Fit
+                            height: Fit
+                            draw_text +: {
+                                color: #xFFFFFF
+                                text_style: mod.themes.lan_font_medium { font_size: 11.0 }
+                            }
+                            text: ""
                         }
 
                         View { width: Fill height: 1 }
 
-                        dur_badge := RoundedView {
+                        dur_label := Label {
                             width: Fit
                             height: Fit
-                            padding: Inset { left: 5 right: 5 top: 2 bottom: 2 }
-                            show_bg: true
-                            new_batch: true
-                            draw_bg.color: #x090C10CC
-                            draw_bg.border_radius: 3.0
-
-                            dur_label := Label {
-                                width: Fit
-                                height: Fit
-                                draw_text +: {
-                                    color: #xECEDF0
-                                    text_style +: { font_size: 10.0 }
-                                }
-                                text: ""
+                            draw_text +: {
+                                color: #xFFFFFF
+                                text_style: mod.themes.lan_font_medium { font_size: 11.0 }
                             }
+                            text: ""
                         }
                     }
                 }
@@ -281,42 +386,24 @@ script_mod! {
 
             title_label := Label {
                 width: Fill
-                height: Fit
-                margin: Inset { top: 6 left: 1 right: 1 bottom: 0 }
+                height: 36
+                margin: Inset { top: 7 left: 0 right: 0 bottom: 0 }
                 draw_text +: {
-                    color: #xECEDF0
-                    text_style +: { font_size: 13.0 }
+                    color: #xF3F5F8
+                    text_style: mod.themes.lan_font_regular { font_size: 13.0 line_spacing: 1.34 }
                 }
                 text: ""
             }
 
-            meta_row := View {
+            up_label := Label {
                 width: Fill
                 height: Fit
-                flow: Right
-                align: Align { x: 0.0 y: 0.5 }
-                margin: Inset { top: 4 left: 1 right: 1 bottom: 0 }
-
-                up_label := Label {
-                    width: Fill
-                    height: Fit
-                    draw_text +: {
-                        color: #x9499A3
-                        text_style +: { font_size: 11.5 }
-                    }
-                    text: ""
+                margin: Inset { top: 4 left: 0 right: 0 bottom: 0 }
+                draw_text +: {
+                    color: #x7A808A
+                    text_style: mod.themes.lan_font_regular { font_size: 11.5 line_spacing: 1.18 }
                 }
-
-                count_label := Label {
-                    width: Fit
-                    height: Fit
-                    margin: Inset { left: 6 right: 0 top: 0 bottom: 0 }
-                    draw_text +: {
-                        color: #x9499A3
-                        text_style +: { font_size: 11.5 }
-                    }
-                    text: ""
-                }
+                text: ""
             }
         }
     }
@@ -328,26 +415,24 @@ script_mod! {
 
         sk_cover := RoundedView {
             width: Fill
-            height: 114
+            height: 112
             show_bg: true
-            draw_bg.color: #x141518
-            draw_bg.border_radius: 6.0
+            draw_bg.color: #x0A0B0D
+            draw_bg.border_radius: 4.0
         }
-        sk_line1 := RoundedView {
+        sk_line1 := SolidView {
             width: Fill
             height: 12
-            margin: Inset { top: 8 right: 10 left: 0 bottom: 0 }
+            margin: Inset { top: 9 right: 10 left: 0 bottom: 0 }
             show_bg: true
-            draw_bg.color: #x141518
-            draw_bg.border_radius: 4.0
+            draw_bg.color: #x0D0F13
         }
-        sk_line2 := RoundedView {
-            width: 110
+        sk_line2 := SolidView {
+            width: 96
             height: 10
-            margin: Inset { top: 6 left: 0 right: 0 bottom: 0 }
+            margin: Inset { top: 7 left: 0 right: 0 bottom: 0 }
             show_bg: true
-            draw_bg.color: #x0D0E10
-            draw_bg.border_radius: 4.0
+            draw_bg.color: #x0A0B0D
         }
     }
 
@@ -355,7 +440,7 @@ script_mod! {
         width: Fill
         height: Fit
         flow: Right
-        padding: Inset { left: 8 right: 8 top: 0 bottom: 14 }
+        padding: Inset { left: 12 right: 12 top: 0 bottom: 18 }
         spacing: 8
 
         left_card := mod.widgets.VideoCard {}
@@ -366,69 +451,73 @@ script_mod! {
         width: Fill
         height: Fit
         flow: Right
-        padding: Inset { left: 8 right: 8 top: 0 bottom: 14 }
+        padding: Inset { left: 12 right: 12 top: 0 bottom: 18 }
         spacing: 8
 
         sk_left := mod.widgets.VideoSkeletonCard {}
         sk_right := mod.widgets.VideoSkeletonCard {}
     }
 
+    mod.widgets.TopSpacer = View {
+        width: Fill
+        height: 10
+    }
+
+    mod.widgets.FooterSpacer = View {
+        width: Fill
+        height: 112
+    }
+
+    // Frameless error strip (no gray rounded card box).
     mod.widgets.ErrorBar = View {
         width: Fill
         height: Fit
-        padding: Inset { left: 8 right: 8 top: 4 bottom: 10 }
+        flow: Down
+        padding: Inset { left: 12 right: 12 top: 4 bottom: 14 }
 
-        error_box := RoundedView {
+        SolidView {
+            width: Fill
+            height: 1
+            show_bg: true
+            draw_bg.color: #x1BA1E2
+        }
+
+        error_row := View {
             width: Fill
             height: Fit
             flow: Right
             align: Align { x: 0.0 y: 0.5 }
-            padding: Inset { left: 12 right: 10 top: 8 bottom: 8 }
-            show_bg: true
-            new_batch: true
-            draw_bg.color: #x141518
-            draw_bg.border_color: #x262930
-            draw_bg.border_size: 1.0
-            draw_bg.border_radius: 8.0
+            padding: Inset { left: 0 right: 0 top: 10 bottom: 6 }
 
             error_label := Label {
                 width: Fill
                 height: Fit
                 draw_text +: {
-                    color: #xE06C6C
-                    text_style +: { font_size: 12.5 }
+                    color: #xE57373
+                    text_style: mod.themes.lan_font_regular { font_size: 12.5 }
                 }
                 text: "加载失败，请检查网络后重试"
             }
 
-            retry_btn := RoundedView {
+            retry_btn := SolidView {
                 width: Fit
                 height: Fit
-                padding: Inset { left: 12 right: 12 top: 6 bottom: 6 }
-                margin: Inset { left: 8 right: 0 top: 0 bottom: 0 }
+                padding: Inset { left: 12 right: 2 top: 4 bottom: 4 }
                 show_bg: true
                 new_batch: true
-                draw_bg.color: #x1B1D22
-                draw_bg.border_color: #x262930
-                draw_bg.border_size: 1.0
-                draw_bg.border_radius: 6.0
+                draw_bg.color: #x00000000
 
                 retry_label := Label {
                     width: Fit
                     height: Fit
                     draw_text +: {
-                        color: #xECEDF0
-                        text_style +: { font_size: 12.0 }
+                        color: #x1BA1E2
+                        text_style: mod.themes.lan_font_medium { font_size: 12.5 }
                     }
                     text: "重试"
                 }
             }
         }
-    }
-
-    mod.widgets.FooterSpacer = View {
-        width: Fill
-        height: 12
     }
 
     mod.widgets.FeedListBase = #(FeedList::register_widget(vm))
@@ -442,12 +531,282 @@ script_mod! {
             height: Fill
             flow: Down
 
+            TopSpacer := mod.widgets.TopSpacer {}
             ErrorBar := mod.widgets.ErrorBar {}
             DualCardRow := mod.widgets.DualCardRow {}
             DualSkeletonRow := mod.widgets.DualSkeletonRow {}
             FooterSpacer := mod.widgets.FooterSpacer {}
         }
     }
+
+    // ---------------- Horizontal Video Row (Search Results & Related Videos) ----------------
+    mod.widgets.CompactVideoRow = View {
+        width: Fill
+        height: Fit
+        flow: Down
+        padding: Inset { left: 16 right: 16 top: 0 bottom: 0 }
+
+        row_inner := View {
+            width: Fill
+            height: Fit
+            flow: Right
+            padding: Inset { left: 0 right: 0 top: 10 bottom: 12 }
+            spacing: 12
+
+            row_cover_box := View {
+                width: 128
+                height: 80
+                flow: Overlay
+                clip_x: true
+                clip_y: true
+
+                row_placeholder := SolidView {
+                    width: Fill
+                    height: Fill
+                    show_bg: true
+                    draw_bg.color: #x0A0B0D
+                }
+
+                row_cover_img := Image {
+                    width: Fill
+                    height: Fill
+                    fit: ImageFit.Biggest
+                    visible: false
+                }
+
+                row_scrim_align := View {
+                    width: Fill
+                    height: Fill
+                    flow: Down
+                    align: Align { x: 0.0 y: 1.0 }
+                    mod.widgets.CoverScrim { width: Fill height: 32 }
+                }
+
+                mod.widgets.CornerMask {
+                    draw_bg +: {
+                        color: #x000000
+                        radius: 4.0
+                    }
+                }
+
+                row_badge_align := View {
+                    width: Fill
+                    height: Fill
+                    flow: Down
+                    align: Align { x: 1.0 y: 1.0 }
+                    padding: Inset { left: 5 right: 5 top: 0 bottom: 4 }
+
+                    row_dur_label := Label {
+                        width: Fit
+                        height: Fit
+                        draw_text +: {
+                            color: #xFFFFFF
+                            text_style: mod.themes.lan_font_medium { font_size: 10.5 }
+                        }
+                        text: ""
+                    }
+                }
+            }
+
+            row_text_col := View {
+                width: Fill
+                height: Fit
+                flow: Down
+                spacing: 5
+
+                row_title := Label {
+                    width: Fill
+                    height: Fit
+                    draw_text +: {
+                        color: #xF3F5F8
+                        text_style: mod.themes.lan_font_regular { font_size: 13.5 line_spacing: 1.32 }
+                    }
+                    text: ""
+                }
+
+                row_up := Label {
+                    width: Fill
+                    height: Fit
+                    draw_text +: {
+                        color: #x7A808A
+                        text_style: mod.themes.lan_font_regular { font_size: 11.5 }
+                    }
+                    text: ""
+                }
+
+                row_views := Label {
+                    width: Fill
+                    height: Fit
+                    draw_text +: {
+                        color: #x575C66
+                        text_style: mod.themes.lan_font_regular { font_size: 11.0 }
+                    }
+                    text: ""
+                }
+            }
+        }
+
+        SolidView {
+            width: Fill
+            height: 1
+            show_bg: true
+            draw_bg.color: #x1F232B
+        }
+    }
+
+    mod.widgets.SearchResultListBase = #(SearchResultList::register_widget(vm))
+    mod.widgets.SearchResultList = set_type_default() do mod.widgets.SearchResultListBase {
+        width: Fill
+        height: Fill
+        flow: Overlay
+
+        portal_list := PortalList {
+            width: Fill
+            height: Fill
+            flow: Down
+
+            CompactVideoRow := mod.widgets.CompactVideoRow {}
+            FooterSpacer := View { width: Fill height: 36 }
+        }
+    }
+
+    // ---------------- Frameless Comment Row ----------------
+    mod.widgets.CommentRow = View {
+        width: Fill
+        height: Fit
+        flow: Down
+        padding: Inset { left: 16 right: 16 top: 0 bottom: 0 }
+
+        c_inner := View {
+            width: Fill
+            height: Fit
+            flow: Right
+            padding: Inset { left: 0 right: 0 top: 12 bottom: 12 }
+            spacing: 10
+
+            c_avatar := RoundedView {
+                width: 30
+                height: 30
+                align: Align { x: 0.5 y: 0.5 }
+                show_bg: true
+                new_batch: true
+                draw_bg.color: #x0D0F13
+                draw_bg.border_radius: 4.0
+
+                c_initial := Label {
+                    width: Fit
+                    height: Fit
+                    draw_text +: {
+                        color: #x9EA4AE
+                        text_style: mod.themes.lan_font_medium { font_size: 12.0 }
+                    }
+                    text: ""
+                }
+            }
+
+            c_main := View {
+                width: Fill
+                height: Fit
+                flow: Down
+                spacing: 5
+
+                c_head := View {
+                    width: Fill
+                    height: Fit
+                    flow: Right
+                    align: Align { x: 0.0 y: 0.5 }
+
+                    c_author := Label {
+                        width: Fill
+                        height: Fit
+                        draw_text +: {
+                            color: #x9EA4AE
+                            text_style: mod.themes.lan_font_medium { font_size: 12.5 }
+                        }
+                        text: ""
+                    }
+
+                    c_like_btn := SolidView {
+                        width: Fit
+                        height: Fit
+                        padding: Inset { left: 8 right: 0 top: 2 bottom: 2 }
+                        show_bg: true
+                        new_batch: true
+                        draw_bg.color: #x00000000
+
+                        c_like_label := Label {
+                            width: Fit
+                            height: Fit
+                            draw_text +: {
+                                color: #x575C66
+                                text_style: mod.themes.lan_font_regular { font_size: 11.0 }
+                            }
+                            text: ""
+                        }
+                    }
+                }
+
+                c_body := Label {
+                    width: Fill
+                    height: Fit
+                    draw_text +: {
+                        color: #xF3F5F8
+                        text_style: mod.themes.lan_font_light { font_size: 13.5 line_spacing: 1.48 }
+                    }
+                    text: ""
+                }
+            }
+        }
+
+        SolidView {
+            width: Fill
+            height: 1
+            show_bg: true
+            draw_bg.color: #x1F232B
+        }
+    }
+
+    mod.widgets.CommentListBase = #(CommentList::register_widget(vm))
+    mod.widgets.CommentList = set_type_default() do mod.widgets.CommentListBase {
+        width: Fill
+        height: Fill
+        flow: Overlay
+
+        portal_list := PortalList {
+            width: Fill
+            height: Fill
+            flow: Down
+
+            CommentRow := mod.widgets.CommentRow {}
+            FooterSpacer := View { width: Fill height: 40 }
+        }
+    }
+}
+
+pub fn set_wp_toggle_visual(cx: &mut Cx, mut toggle: ViewRef, is_on: bool) {
+    let border = if is_on {
+        palette::CYAN
+    } else {
+        palette::SWITCH_BORDER_IDLE
+    };
+    let track = if is_on {
+        palette::CYAN
+    } else {
+        palette::TRANSPARENT
+    };
+    script_apply_eval!(cx, toggle, {
+        draw_bg +: { border_color: #(border) }
+    });
+    let mut inner = toggle.view(cx, ids!(toggle_track));
+    script_apply_eval!(cx, inner, {
+        draw_bg +: { color: #(track) }
+    });
+    toggle
+        .view(cx, ids!(thumb_left_spacer))
+        .set_visible(cx, is_on);
+    toggle
+        .view(cx, ids!(thumb_right_spacer))
+        .set_visible(cx, !is_on);
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -465,17 +824,19 @@ pub struct FeedList {
     #[deref]
     view: View,
     #[rust]
-    drag_start: Option<Vec2d>,
-    #[rust]
-    drag_axis: DragAxis,
-    #[rust]
-    last_theme: Option<ThemeMode>,
-    #[rust]
     last_cover_h: f64,
     #[rust]
-    themed_rows: HashMap<(usize, bool), ThemeMode>,
+    sized_rows: HashMap<usize, bool>,
     #[rust]
     error_retry_area: Area,
+    #[rust]
+    card_hit_areas: Vec<(Area, FeedCard)>,
+    #[rust]
+    drag_start: Option<Vec2d>,
+    #[rust]
+    last_drag_y: Option<f64>,
+    #[rust]
+    drag_axis: DragAxis,
 }
 
 impl FeedList {
@@ -485,11 +846,9 @@ impl FeedList {
         card_widget: &WidgetRef,
         card: &FeedCard,
         state: &mut AppState,
-        apply_theme: bool,
         cover_h: f64,
         height_changed: bool,
     ) {
-        let pal = state.theme.palette();
         let content = card_widget.view(cx, ids!(card_content));
         content.set_visible(cx, true);
 
@@ -498,41 +857,19 @@ impl FeedList {
             script_apply_eval!(cx, cover_box, { height: #(cover_h) });
         }
 
-        if apply_theme {
-            let mut placeholder = content.view(cx, ids!(cover_placeholder));
-            script_apply_eval!(cx, placeholder, {
-                draw_bg +: { color: #(pal.surface_container) }
-            });
-            let mut mask = content.view(cx, ids!(corner_mask));
-            script_apply_eval!(cx, mask, {
-                draw_bg +: { color: #(pal.surface) }
-            });
-            let mut title_lbl = content.label(cx, ids!(title_label));
-            script_apply_eval!(cx, title_lbl, {
-                draw_text +: { color: #(pal.on_surface) }
-            });
-            let mut up_lbl = content.label(cx, ids!(up_label));
-            script_apply_eval!(cx, up_lbl, {
-                draw_text +: { color: #(pal.on_surface_variant) }
-            });
-            let mut count_lbl = content.label(cx, ids!(count_label));
-            script_apply_eval!(cx, count_lbl, {
-                draw_text +: { color: #(pal.on_surface_variant) }
-            });
-        }
-
-        // Titles: natural Makepad wrapping capped to <= 2 lines without manual '\n'.
         let max_title_units = if state.viewport_width <= 370.0 {
-            36
+            32
         } else {
-            40
+            36
         };
-        let display_title = truncate_display_width(&card.title, max_title_units);
+        let clean_title = strip_middle_dots(&card.title);
+        let display_title = truncate_display_width(&clean_title, max_title_units);
         content
             .label(cx, ids!(title_label))
             .set_text(cx, &display_title);
 
-        let up_text = truncate_display_width(&card.up_name, 14);
+        let clean_up = strip_middle_dots(&card.up_name);
+        let up_text = truncate_display_width(&clean_up, 18);
         content.label(cx, ids!(up_label)).set_text(cx, &up_text);
 
         let metric_value = if card.is_live {
@@ -542,26 +879,29 @@ impl FeedList {
         };
         let metric_text = format_count_cn(metric_value);
         content
-            .label(cx, ids!(count_label))
-            .set_text(cx, &metric_text);
-
-        content
             .label(cx, ids!(play_label))
             .set_text(cx, &metric_text);
 
-        let mut dur_badge = content.view(cx, ids!(dur_badge));
-        let dur_text = if card.is_live {
-            script_apply_eval!(cx, dur_badge, {
-                draw_bg +: { color: #(pal.badge_live) }
-            });
-            "直播".to_string()
+        content
+            .view(cx, ids!(play_icon))
+            .set_visible(cx, !card.is_live);
+        content
+            .view(cx, ids!(live_dot))
+            .set_visible(cx, card.is_live);
+        content
+            .view(cx, ids!(live_word))
+            .set_visible(cx, card.is_live);
+
+        let right_text = if card.is_live {
+            if card.badge.is_empty() {
+                "直播".to_string()
+            } else {
+                truncate_display_width(&strip_middle_dots(&card.badge), 10)
+            }
         } else {
-            script_apply_eval!(cx, dur_badge, {
-                draw_bg +: { color: #(pal.badge_bg) }
-            });
             format_duration(card.duration_secs)
         };
-        content.label(cx, ids!(dur_label)).set_text(cx, &dur_text);
+        content.label(cx, ids!(dur_label)).set_text(cx, &right_text);
 
         // Cover textures (with 1/8 downsampled pre-blurred backdrop for portrait covers).
         let placeholder = content.view(cx, ids!(cover_placeholder));
@@ -616,36 +956,20 @@ impl FeedList {
         }
     }
 
-    fn apply_skeleton_theme(
-        cx: &mut Cx,
-        card_widget: &WidgetRef,
-        theme: ThemeMode,
-        cover_h: f64,
-        height_changed: bool,
-    ) {
-        let pal = theme.palette();
+    fn apply_skeleton_size(cx: &mut Cx, card_widget: &WidgetRef, cover_h: f64) {
         let mut sk_cover = card_widget.view(cx, ids!(sk_cover));
-        let mut sk_line1 = card_widget.view(cx, ids!(sk_line1));
-        let mut sk_line2 = card_widget.view(cx, ids!(sk_line2));
-        if height_changed {
-            script_apply_eval!(cx, sk_cover, { height: #(cover_h) });
-        }
-        script_apply_eval!(cx, sk_cover, {
-            draw_bg +: { color: #(pal.surface_container) }
-        });
-        script_apply_eval!(cx, sk_line1, {
-            draw_bg +: { color: #(pal.surface_container) }
-        });
-        script_apply_eval!(cx, sk_line2, {
-            draw_bg +: { color: #(pal.surface_container_low) }
-        });
+        script_apply_eval!(cx, sk_cover, { height: #(cover_h) });
     }
 }
 
 impl Widget for FeedList {
     fn handle_event(&mut self, cx: &mut Cx, event: &Event, scope: &mut Scope) {
-        if self.view.visible() {
-            // Handle retry tap inside inline ErrorBar.
+        let interactive = scope
+            .data
+            .get::<AppState>()
+            .is_some_and(|s| s.overlay == OverlayPage::None);
+
+        if self.view.visible() && interactive {
             if self.error_retry_area != Area::Empty {
                 if let Hit::FingerUp(fe) = event.hits(cx, self.error_retry_area) {
                     if fe.is_over && fe.was_tap() {
@@ -657,53 +981,76 @@ impl Widget for FeedList {
                 }
             }
 
-            // Passive horizontal swipe detection for Metro Pivot channel switching
-            // and damped overscroll bounce (never starves PortalList vertical scrolling).
+            if self.drag_axis != DragAxis::Horizontal {
+                for (area, card) in &self.card_hit_areas {
+                    if *area != Area::Empty {
+                        if let Hit::FingerUp(fe) = event.hits(cx, *area) {
+                            if fe.is_over && fe.was_tap() {
+                                if let Some(state) = scope.data.get_mut::<AppState>() {
+                                    state.pending_intents.push(UiIntent::OpenVideo(card.clone()));
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Track vertical scroll direction to drive bottom search dock auto-hide.
             let rect = self.view.area().rect(cx);
             match event {
+                Event::Scroll(se) => {
+                    if rect.contains(se.abs) && se.scroll.y.abs() > 2.0 {
+                        if let Some(state) = scope.data.get_mut::<AppState>() {
+                            state
+                                .pending_intents
+                                .push(UiIntent::FeedScrollDelta(se.scroll.y));
+                        }
+                    }
+                }
                 Event::TouchUpdate(te) => {
                     if let Some(touch) = te.touches.first() {
                         match touch.state {
                             TouchState::Start => {
                                 if rect.contains(touch.abs) {
                                     self.drag_start = Some(touch.abs);
+                                    self.last_drag_y = Some(touch.abs.y);
                                     self.drag_axis = DragAxis::None;
                                 }
                             }
                             TouchState::Move => {
                                 if let Some(start) = self.drag_start {
                                     let dx = touch.abs.x - start.x;
-                                    let dy = touch.abs.y - start.y;
+                                    let dy_total = touch.abs.y - start.y;
                                     if self.drag_axis == DragAxis::None
-                                        && (dx.abs() > 14.0 || dy.abs() > 14.0)
+                                        && (dx.abs() > 14.0 || dy_total.abs() > 14.0)
                                     {
-                                        self.drag_axis = if dx.abs() > dy.abs() * 1.35 {
+                                        self.drag_axis = if dx.abs() > dy_total.abs() * 1.5 {
                                             DragAxis::Horizontal
                                         } else {
                                             DragAxis::Vertical
                                         };
                                     }
-                                    if self.drag_axis == DragAxis::Horizontal {
-                                        if let Some(state) = scope.data.get_mut::<AppState>() {
-                                            state
-                                                .pending_intents
-                                                .push(UiIntent::SwipeChannelDelta(dx));
+                                    if self.drag_axis == DragAxis::Vertical {
+                                        if let Some(prev_y) = self.last_drag_y {
+                                            let step_dy = prev_y - touch.abs.y;
+                                            if step_dy.abs() > 6.0 {
+                                                if let Some(state) =
+                                                    scope.data.get_mut::<AppState>()
+                                                {
+                                                    state
+                                                        .pending_intents
+                                                        .push(UiIntent::FeedScrollDelta(step_dy));
+                                                }
+                                                self.last_drag_y = Some(touch.abs.y);
+                                            }
                                         }
                                     }
                                 }
                             }
                             TouchState::Stop => {
-                                if self.drag_axis == DragAxis::Horizontal {
-                                    if let Some(start) = self.drag_start {
-                                        let dx = touch.abs.x - start.x;
-                                        if let Some(state) = scope.data.get_mut::<AppState>() {
-                                            state
-                                                .pending_intents
-                                                .push(UiIntent::SwipeChannelCommit(dx));
-                                        }
-                                    }
-                                }
                                 self.drag_start = None;
+                                self.last_drag_y = None;
                                 self.drag_axis = DragAxis::None;
                             }
                             _ => {}
@@ -713,39 +1060,28 @@ impl Widget for FeedList {
                 Event::MouseDown(me) => {
                     if rect.contains(me.abs) {
                         self.drag_start = Some(me.abs);
+                        self.last_drag_y = Some(me.abs.y);
                         self.drag_axis = DragAxis::None;
                     }
                 }
                 Event::MouseMove(me) => {
                     if let Some(start) = self.drag_start {
                         let dx = me.abs.x - start.x;
-                        let dy = me.abs.y - start.y;
-                        if self.drag_axis == DragAxis::None && (dx.abs() > 14.0 || dy.abs() > 14.0) {
-                            self.drag_axis = if dx.abs() > dy.abs() * 1.35 {
+                        let dy_total = me.abs.y - start.y;
+                        if self.drag_axis == DragAxis::None
+                            && (dx.abs() > 14.0 || dy_total.abs() > 14.0)
+                        {
+                            self.drag_axis = if dx.abs() > dy_total.abs() * 1.5 {
                                 DragAxis::Horizontal
                             } else {
                                 DragAxis::Vertical
                             };
                         }
-                        if self.drag_axis == DragAxis::Horizontal {
-                            if let Some(state) = scope.data.get_mut::<AppState>() {
-                                state.pending_intents.push(UiIntent::SwipeChannelDelta(dx));
-                            }
-                        }
                     }
                 }
-                Event::MouseUp(me) => {
-                    if self.drag_axis == DragAxis::Horizontal {
-                        if let Some(start) = self.drag_start {
-                            let dx = me.abs.x - start.x;
-                            if let Some(state) = scope.data.get_mut::<AppState>() {
-                                state
-                                    .pending_intents
-                                    .push(UiIntent::SwipeChannelCommit(dx));
-                            }
-                        }
-                    }
+                Event::MouseUp(_) => {
                     self.drag_start = None;
+                    self.last_drag_y = None;
                     self.drag_axis = DragAxis::None;
                 }
                 _ => {}
@@ -760,16 +1096,11 @@ impl Widget for FeedList {
             return self.view.draw_walk(cx, scope, walk);
         };
 
-        let theme = state.theme;
-        let pal = theme.palette();
         let cover_h = state.card_cover_height;
         let height_changed = (self.last_cover_h - cover_h).abs() > 0.5;
-        if self.last_theme != Some(theme) {
-            self.themed_rows.clear();
-            self.last_theme = Some(theme);
-        }
         if height_changed {
             self.last_cover_h = cover_h;
+            self.sized_rows.clear();
         }
 
         let channel = state.active_channel;
@@ -787,120 +1118,89 @@ impl Widget for FeedList {
         } else {
             0
         };
-        let total_rows = err_rows + content_rows + 1;
+        let total_rows = 1 + err_rows + content_rows + 1;
 
         self.error_retry_area = Area::Empty;
+        self.card_hit_areas.clear();
 
         while let Some(step) = self.view.draw_walk(cx, &mut Scope::empty(), walk).step() {
             if let Some(mut list) = step.as_portal_list().borrow_mut() {
                 list.set_item_range(cx, 0, total_rows);
                 while let Some(item_id) = list.next_visible_item(cx) {
-                    if has_error && item_id == 0 {
+                    if item_id == 0 {
+                        let item = list.item(cx, item_id, id!(TopSpacer));
+                        item.draw_all_unscoped(cx);
+                    } else if has_error && item_id == 1 {
                         let item = list.item(cx, item_id, id!(ErrorBar));
-                        let mut err_box = item.view(cx, ids!(error_box));
                         let mut err_lbl = item.label(cx, ids!(error_label));
-                        let mut retry_btn = item.view(cx, ids!(retry_btn));
-                        let mut retry_lbl = item.label(cx, ids!(retry_label));
-                        script_apply_eval!(cx, err_box, {
-                            draw_bg +: {
-                                color: #(pal.surface_container)
-                                border_color: #(pal.outline_variant)
-                            }
-                        });
-                        script_apply_eval!(cx, err_lbl, {
-                            draw_text +: { color: #(pal.error) }
-                        });
-                        script_apply_eval!(cx, retry_btn, {
-                            draw_bg +: {
-                                color: #(pal.surface_container_high)
-                                border_color: #(pal.outline_variant)
-                            }
-                        });
-                        script_apply_eval!(cx, retry_lbl, {
-                            draw_text +: { color: #(pal.on_surface) }
-                        });
+                        let retry_btn = item.view(cx, ids!(retry_btn));
                         if let Some(msg) = &error_msg {
-                            let short = truncate_display_width(msg, 34);
+                            let short = truncate_display_width(&strip_middle_dots(msg), 34);
                             err_lbl.set_text(cx, &short);
                         }
-                        self.error_retry_area = retry_btn.area();
                         item.draw_all_unscoped(cx);
-                    } else if item_id < err_rows + content_rows {
-                        let row_idx = item_id - err_rows;
+                        self.error_retry_area = retry_btn.area();
+                    } else if item_id < 1 + err_rows + content_rows {
+                        let row_idx = item_id - 1 - err_rows;
                         if feed_len == 0 && loading {
-                            let key = (item_id, true);
                             let item = list.item(cx, item_id, id!(DualSkeletonRow));
-                            let need_theme = self.themed_rows.get(&key) != Some(&theme);
-                            let need_resize = height_changed || !self.themed_rows.contains_key(&key);
-                            if need_theme || need_resize {
+                            if !self.sized_rows.contains_key(&item_id) {
                                 let sk_left = item.widget(cx, ids!(sk_left));
                                 let sk_right = item.widget(cx, ids!(sk_right));
-                                Self::apply_skeleton_theme(
-                                    cx,
-                                    &sk_left,
-                                    theme,
-                                    cover_h,
-                                    need_resize,
-                                );
-                                Self::apply_skeleton_theme(
-                                    cx,
-                                    &sk_right,
-                                    theme,
-                                    cover_h,
-                                    need_resize,
-                                );
-                                self.themed_rows.insert(key, theme);
+                                Self::apply_skeleton_size(cx, &sk_left, cover_h);
+                                Self::apply_skeleton_size(cx, &sk_right, cover_h);
+                                self.sized_rows.insert(item_id, true);
                             }
                             item.draw_all_unscoped(cx);
                         } else {
-                            let key = (item_id, false);
                             let item = list.item(cx, item_id, id!(DualCardRow));
-                            let need_theme = self.themed_rows.get(&key) != Some(&theme);
-                            let need_resize = height_changed || !self.themed_rows.contains_key(&key);
+                            let need_resize = !self.sized_rows.contains_key(&item_id);
                             let left_idx = row_idx * 2;
                             let right_idx = left_idx + 1;
                             let left_card = state.feed(channel).cards.get(left_idx).cloned();
                             let right_card = state.feed(channel).cards.get(right_idx).cloned();
 
                             let left_widget = item.widget(cx, ids!(left_card));
+                            let left_content = left_widget.view(cx, ids!(card_content));
                             if let Some(card) = &left_card {
                                 self.populate_card(
                                     cx,
                                     &left_widget,
                                     card,
                                     state,
-                                    need_theme,
                                     cover_h,
                                     need_resize,
                                 );
                             } else {
-                                left_widget
-                                    .view(cx, ids!(card_content))
-                                    .set_visible(cx, false);
+                                left_content.set_visible(cx, false);
                             }
 
                             let right_widget = item.widget(cx, ids!(right_card));
+                            let right_content = right_widget.view(cx, ids!(card_content));
                             if let Some(card) = &right_card {
                                 self.populate_card(
                                     cx,
                                     &right_widget,
                                     card,
                                     state,
-                                    need_theme,
                                     cover_h,
                                     need_resize,
                                 );
                             } else {
-                                // Keep column width occupied so an odd trailing card stays left-aligned.
-                                right_widget
-                                    .view(cx, ids!(card_content))
-                                    .set_visible(cx, false);
+                                right_content.set_visible(cx, false);
                             }
 
-                            if need_theme {
-                                self.themed_rows.insert(key, theme);
+                            if need_resize {
+                                self.sized_rows.insert(item_id, true);
                             }
                             item.draw_all_unscoped(cx);
+
+                            if let Some(card) = left_card {
+                                self.card_hit_areas.push((left_content.area(), card));
+                            }
+                            if let Some(card) = right_card {
+                                self.card_hit_areas.push((right_content.area(), card));
+                            }
 
                             if row_idx + 2 >= content_rows && has_more && !loading {
                                 state.pending_intents.push(UiIntent::LoadMore(channel));
@@ -909,6 +1209,180 @@ impl Widget for FeedList {
                     } else {
                         let item = list.item(cx, item_id, id!(FooterSpacer));
                         item.draw_all_unscoped(cx);
+                    }
+                }
+            }
+        }
+
+        DrawStep::done()
+    }
+}
+
+#[derive(Script, ScriptHook, Widget)]
+pub struct SearchResultList {
+    #[source]
+    source: ScriptObjectRef,
+    #[deref]
+    view: View,
+    #[rust]
+    hit_areas: Vec<(Area, FeedCard)>,
+}
+
+impl Widget for SearchResultList {
+    fn handle_event(&mut self, cx: &mut Cx, event: &Event, scope: &mut Scope) {
+        if self.view.visible() {
+            for (area, card) in &self.hit_areas {
+                if *area != Area::Empty {
+                    if let Hit::FingerUp(fe) = event.hits(cx, *area) {
+                        if fe.is_over && fe.was_tap() {
+                            if let Some(state) = scope.data.get_mut::<AppState>() {
+                                state.pending_intents.push(UiIntent::OpenVideo(card.clone()));
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        self.view.handle_event(cx, event, scope);
+    }
+
+    fn draw_walk(&mut self, cx: &mut Cx2d, scope: &mut Scope, walk: Walk) -> DrawStep {
+        if !self.view.visible() {
+            return DrawStep::done();
+        }
+        let Some(state) = scope.data.get_mut::<AppState>() else {
+            return self.view.draw_walk(cx, scope, walk);
+        };
+
+        let items = state.search.results.clone();
+        let total = items.len() + 1;
+        self.hit_areas.clear();
+
+        while let Some(step) = self.view.draw_walk(cx, &mut Scope::empty(), walk).step() {
+            if let Some(mut list) = step.as_portal_list().borrow_mut() {
+                list.set_item_range(cx, 0, total);
+                while let Some(item_id) = list.next_visible_item(cx) {
+                    if let Some(card) = items.get(item_id) {
+                        let row = list.item(cx, item_id, id!(CompactVideoRow));
+                        let title = truncate_display_width(&strip_middle_dots(&card.title), 36);
+                        row.label(cx, ids!(row_title)).set_text(cx, &title);
+                        let up = truncate_display_width(&strip_middle_dots(&card.up_name), 20);
+                        row.label(cx, ids!(row_up)).set_text(cx, &up);
+                        let views = format!("{} 次观看", format_count_cn(card.view_count));
+                        row.label(cx, ids!(row_views)).set_text(cx, &views);
+                        let dur = if card.is_live {
+                            "LIVE".to_string()
+                        } else {
+                            format_duration(card.duration_secs)
+                        };
+                        row.label(cx, ids!(row_dur_label)).set_text(cx, &dur);
+
+                        let placeholder = row.view(cx, ids!(row_placeholder));
+                        let img_ref = row.image(cx, ids!(row_cover_img));
+                        if let Some(tex) = state.covers.get(&card.cover_url).cloned() {
+                            placeholder.set_visible(cx, false);
+                            img_ref.set_visible(cx, true);
+                            if let Some(mut img) = img_ref.borrow_mut() {
+                                img.set_texture(Some(tex.main), 0);
+                            }
+                        } else {
+                            placeholder.set_visible(cx, true);
+                            img_ref.set_visible(cx, false);
+                            if !card.cover_url.is_empty()
+                                && !state.in_flight_covers.contains(&card.cover_url)
+                                && !state.failed_covers.contains(&card.cover_url)
+                            {
+                                state.in_flight_covers.insert(card.cover_url.clone());
+                                state
+                                    .pending_intents
+                                    .push(UiIntent::RequestCover(card.cover_url.clone()));
+                            }
+                        }
+
+                        row.draw_all_unscoped(cx);
+                        self.hit_areas.push((row.view(cx, ids!(row_inner)).area(), card.clone()));
+                    } else {
+                        let footer = list.item(cx, item_id, id!(FooterSpacer));
+                        footer.draw_all_unscoped(cx);
+                    }
+                }
+            }
+        }
+
+        DrawStep::done()
+    }
+}
+
+#[derive(Script, ScriptHook, Widget)]
+pub struct CommentList {
+    #[source]
+    source: ScriptObjectRef,
+    #[deref]
+    view: View,
+    #[rust]
+    like_areas: Vec<(Area, u64)>,
+}
+
+impl Widget for CommentList {
+    fn handle_event(&mut self, cx: &mut Cx, event: &Event, scope: &mut Scope) {
+        if self.view.visible() {
+            for (area, rpid) in &self.like_areas {
+                if *area != Area::Empty {
+                    if let Hit::FingerUp(fe) = event.hits(cx, *area) {
+                        if fe.is_over && fe.was_tap() {
+                            if let Some(state) = scope.data.get_mut::<AppState>() {
+                                state
+                                    .pending_intents
+                                    .push(UiIntent::ToggleLikeComment(*rpid));
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        self.view.handle_event(cx, event, scope);
+    }
+
+    fn draw_walk(&mut self, cx: &mut Cx2d, scope: &mut Scope, walk: Walk) -> DrawStep {
+        if !self.view.visible() {
+            return DrawStep::done();
+        }
+        let Some(state) = scope.data.get::<AppState>() else {
+            return self.view.draw_walk(cx, scope, walk);
+        };
+
+        let comments: Vec<CommentItem> = state.player.comments.clone();
+        let total = comments.len() + 1;
+        self.like_areas.clear();
+
+        while let Some(step) = self.view.draw_walk(cx, &mut Scope::empty(), walk).step() {
+            if let Some(mut list) = step.as_portal_list().borrow_mut() {
+                list.set_item_range(cx, 0, total);
+                while let Some(item_id) = list.next_visible_item(cx) {
+                    if let Some(comment) = comments.get(item_id) {
+                        let row = list.item(cx, item_id, id!(CommentRow));
+                        let initial = comment
+                            .uname
+                            .chars()
+                            .next()
+                            .map(|c| c.to_string())
+                            .unwrap_or_else(|| "友".to_string());
+                        row.label(cx, ids!(c_initial)).set_text(cx, &initial);
+                        row.label(cx, ids!(c_author))
+                            .set_text(cx, &strip_middle_dots(&comment.uname));
+                        row.label(cx, ids!(c_body))
+                            .set_text(cx, &strip_middle_dots(&comment.message));
+                        let likes = format!("赞 {}", format_count_cn(comment.like_count));
+                        row.label(cx, ids!(c_like_label)).set_text(cx, &likes);
+
+                        let like_btn = row.view(cx, ids!(c_like_btn));
+                        row.draw_all_unscoped(cx);
+                        self.like_areas.push((like_btn.area(), comment.rpid));
+                    } else {
+                        let footer = list.item(cx, item_id, id!(FooterSpacer));
+                        footer.draw_all_unscoped(cx);
                     }
                 }
             }

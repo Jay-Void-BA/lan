@@ -1,5 +1,5 @@
-// Optimized interruptible offscreen pseudo-3D Turnstile transition widget.
-// Enables ViewOptimize::Texture ONLY while animating (or locked for preview);
+// Interruptible offscreen pseudo-3D Turnstile & Cold-Launch Stagger widget.
+// Enables ViewOptimize::Texture ONLY while animating (or preview-locked);
 // restores ViewOptimize::None immediately upon settling for zero idle overhead.
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -7,8 +7,11 @@ use makepad_widgets::*;
 
 const ENTER_DURATION_S: f64 = 0.19;
 const EXIT_DURATION_S: f64 = 0.15;
+const LAUNCH_DURATION_S: f64 = 0.26;
 const ENTER_START_DEG: f32 = 18.0;
 const ENTER_START_TX: f32 = 28.0;
+const LAUNCH_START_DEG: f32 = 14.0;
+const LAUNCH_START_TX: f32 = 38.0;
 
 script_mod! {
     use mod.prelude.widgets.*
@@ -103,6 +106,10 @@ impl TurnstileView {
         }
     }
 
+    pub fn is_animating(&self) -> bool {
+        self.animating
+    }
+
     pub fn lock_preview_angle(&mut self, cx: &mut Cx, deg: f32) {
         self.forced_angle_deg = Some(deg);
         self.angle_rad = deg.to_radians();
@@ -118,6 +125,37 @@ impl TurnstileView {
         self.view.set_optimize(cx, ViewOptimize::Texture);
         self.apply_uniforms(cx);
         self.view.redraw(cx);
+    }
+
+    /// Cold-launch right-to-left stagger (+38dp -> 0, rotateY +14 deg -> 0, ~260ms).
+    /// Instantly interruptible on any touch via `interrupt_launch`.
+    pub fn trigger_cold_launch(&mut self, cx: &mut Cx) {
+        if self.forced_angle_deg.is_some() || self.reduce_motion {
+            self.show_settled(cx);
+            return;
+        }
+        self.view.set_visible(cx, true);
+        self.pivot_x = 0.0;
+        self.duration_s = LAUNCH_DURATION_S;
+        self.angle_rad = LAUNCH_START_DEG.to_radians();
+        self.target_angle_rad = 0.0;
+        self.tx = LAUNCH_START_TX;
+        self.target_tx = 0.0;
+        self.alpha = 0.25;
+        self.target_alpha = 1.0;
+        self.animating = true;
+        self.last_time = None;
+        self.view.set_optimize(cx, ViewOptimize::Texture);
+        self.apply_uniforms(cx);
+        self.next_frame = cx.new_next_frame();
+        self.view.redraw(cx);
+    }
+
+    pub fn interrupt_launch(&mut self, cx: &mut Cx) {
+        if !self.animating || self.forced_angle_deg.is_some() {
+            return;
+        }
+        self.show_settled(cx);
     }
 
     pub fn start_enter(&mut self, cx: &mut Cx) {
@@ -139,7 +177,6 @@ impl TurnstileView {
             }
             self.alpha = 0.0;
         }
-        // Redirect seamlessly from current live state if interrupted mid-flight.
         self.target_angle_rad = 0.0;
         self.target_tx = 0.0;
         self.target_alpha = 1.0;
@@ -152,9 +189,7 @@ impl TurnstileView {
     }
 
     pub fn start_exit(&mut self, cx: &mut Cx) {
-        if self.forced_angle_deg.is_some() {
-            self.forced_angle_deg = None;
-        }
+        self.forced_angle_deg = None;
         if !self.view.visible() {
             return;
         }
