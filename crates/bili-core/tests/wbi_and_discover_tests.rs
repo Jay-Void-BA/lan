@@ -298,9 +298,13 @@ async fn discover_client_parses_popular_recommend_partition_and_live() {
         .await;
 
     Mock::given(method("GET"))
-        .and(path("/xlive/web-interface/v1/second/getListByArea"))
+        .and(path("/room/v3/area/getRoomList"))
+        .and(query_param("platform", "web"))
         .and(query_param("parent_area_id", "0"))
         .and(query_param("area_id", "0"))
+        .and(query_param("sort_type", "online"))
+        .and(query_param("page", "1"))
+        .and(query_param("page_size", "16"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "code": 0,
             "data": {
@@ -385,6 +389,56 @@ async fn discover_client_parses_popular_recommend_partition_and_live() {
     assert_eq!(
         live[0].cover_url,
         "https://i2.hdslb.com/bfs/live/room.jpg@480w_300h_1c.jpg"
+    );
+
+    let live_fallback_server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/room/v3/area/getRoomList"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "code": -352,
+            "message": "risk control"
+        })))
+        .expect(1)
+        .mount(&live_fallback_server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/xlive/web-interface/v1/webMain/getList"))
+        .and(query_param("platform", "web"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "code": 0,
+            "data": {
+                "recommend_room_list": [
+                    {
+                        "roomid": 99999,
+                        "title": "兜底直播间",
+                        "uname": "兜底主播",
+                        "uid": 888,
+                        "cover": "http://i2.hdslb.com/bfs/live/fallback.jpg",
+                        "online": 12000,
+                        "area_name": "娱乐"
+                    }
+                ]
+            }
+        })))
+        .expect(1)
+        .mount(&live_fallback_server)
+        .await;
+
+    let fallback_client =
+        DiscoverClient::new_with_bases(api_server.uri(), live_fallback_server.uri())
+            .expect("fallback discover client");
+    let live_fallback = fallback_client
+        .fetch_channel(DiscoverChannel::Live, 1)
+        .await
+        .expect("live fallback feed");
+    assert_eq!(live_fallback.len(), 1);
+    assert!(live_fallback[0].is_live);
+    assert_eq!(live_fallback[0].room_id, 99999);
+    assert_eq!(live_fallback[0].online_count, 12000);
+    assert_eq!(live_fallback[0].badge, "娱乐");
+    assert_eq!(
+        live_fallback[0].cover_url,
+        "https://i2.hdslb.com/bfs/live/fallback.jpg@480w_300h_1c.jpg"
     );
 
     let portrait_cover = client

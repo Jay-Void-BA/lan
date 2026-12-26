@@ -316,8 +316,7 @@ fn char_display_width(c: char) -> usize {
 pub fn truncate_display_width(input: &str, max_units: usize) -> String {
     let mut used = 0usize;
     let mut out = String::new();
-    let mut iter = input.chars().peekable();
-    while let Some(ch) = iter.next() {
+    for ch in input.chars().filter(|c| *c != '\r' && *c != '\n') {
         let w = char_display_width(ch);
         if used + w > max_units {
             if !out.is_empty() {
@@ -329,30 +328,4 @@ pub fn truncate_display_width(input: &str, max_units: usize) -> String {
         used += w;
     }
     out
-}
-
-pub fn wrap_title_two_lines(title: &str, max_line_units: usize) -> String {
-    let clean: String = title.chars().filter(|c| *c != '\r' && *c != '\n').collect();
-    let mut line1 = String::new();
-    let mut used1 = 0usize;
-    let mut chars = clean.chars().peekable();
-    while let Some(&ch) = chars.peek() {
-        let w = char_display_width(ch);
-        if used1 + w > max_line_units {
-            break;
-        }
-        line1.push(ch);
-        used1 += w;
-        chars.next();
-    }
-    let rest: String = chars.collect();
-    if rest.is_empty() {
-        return line1;
-    }
-    let line2 = truncate_display_width(rest.trim_start(), max_line_units.saturating_sub(1));
-    if line2.is_empty() {
-        line1
-    } else {
-        format!("{line1}\n{line2}")
-    }
 }

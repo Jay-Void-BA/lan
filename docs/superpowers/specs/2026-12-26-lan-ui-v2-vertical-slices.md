@@ -48,7 +48,9 @@
 - **Pivot Boundary (9A)**: Non-looping channels with snappy damped overscroll bounce at the first/last channel.
 
 ### 1.4 Player, Danmaku, Guest Flow & Platform Architecture
-- **Video Compositing (13A)**: Zero-copy texture inside Makepad Shader (retains 12-07 Option 1 + 1A: `127.0.0.1` token-authenticated Loopback proxy + `zig-core` ring buffer + `PlaybackBackend` trait; zero Gradle; seamless corners, transitions, and Zig anti-occlusion mask compositing).
+- **Video Compositing & Native Decode Bridge (13A — High Priority)**: Zero-copy OS-bridged hardware decoding inside Makepad Shader (retains 12-07 Option 1 + 1A: `127.0.0.1` token-authenticated Loopback proxy + `zig-core` ring buffer + `PlaybackBackend` trait; zero Gradle; seamless corners, transitions, and Zig anti-occlusion mask compositing).
+  - **iOS Native Bridge**: `AVPlayer` + `AVPlayerItemVideoOutput` -> `CVPixelBuffer` -> `CVMetalTextureCache` zero-copy Metal texture straight into Makepad Shader (zero CPU readback), plus `AVAudioSession` / `MPNowPlayingInfoCenter` / `MPRemoteCommandCenter`.
+  - **Android Native Bridge**: Pure NDK `AMediaExtractor` + `AMediaCodec` hardware decode -> zero-copy `ANativeWindow` / `SurfaceTexture` (`OesDecodeSurface` `GL_TEXTURE_EXTERNAL_OES` / Vulkan `AHardwareBuffer`) + low-latency `AAudio` audio-master A/V sync + Foreground `Service` / `MediaSession` (unlocks 4K/60fps/HEVC/AV1/HDR with zero CPU frame copies).
 - **Danmaku Controls Deduplication (4A)**: Portrait puts `弹幕开关 + 发弹幕` in the sticky `44dp` tab row directly beneath the 16:9 stage (keeping overlay bottom-right clean for `倍速 / 画质 / 全屏`); landscape restores `弹幕开关 + 发弹幕` on bottom-left.
 - **Landscape Top Bar Social Actions (5A/5B Configurable)**: Settings includes a toggle (`横屏顶栏显示赞/币/藏/享`) allowing users to switch between minimal (`返回/标题/听视频/更多`) and BiliPai-style inline social controls (`赞[长按三连]/币/藏/享`).
 - **Player L2 Control Center (6A)**: 4-tab half-sheet (`播控 / 弹幕 / 画质与字幕 / 工具`), transforming into a `300dp` right-hand drawer in landscape.

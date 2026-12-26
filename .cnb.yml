@@ -462,7 +462,8 @@
             mkdir -p "$ANDROID_SDK_ROOT"
             cargo makepad android --abi=aarch64 install-toolchain
 
-            echo "== 构建 Android APK =="
+            echo "== 生成 Cargo.lock（cargo-makepad pkgid 前置要求）并构建 Android APK =="
+            if [ ! -f Cargo.lock ]; then cargo generate-lockfile; fi
             cargo makepad android --abi=aarch64 --no-icon build -p lan-app --release
 
             APK_DIR="$CARGO_TARGET_DIR/android/makepad-android-apk/lan_app/apk"
@@ -587,7 +588,8 @@
             mkdir -p "$ANDROID_SDK_ROOT"
             cargo makepad android --abi=aarch64 install-toolchain
 
-            echo "== 构建 Android APK =="
+            echo "== 生成 Cargo.lock（cargo-makepad pkgid 前置要求）并构建 Android APK =="
+            if [ ! -f Cargo.lock ]; then cargo generate-lockfile; fi
             cargo makepad android --abi=aarch64 --no-icon build -p lan-app --release
 
             APK_DIR="$CARGO_TARGET_DIR/android/makepad-android-apk/lan_app/apk"
@@ -882,7 +884,8 @@
             mkdir -p "$ANDROID_SDK_ROOT"
             cargo makepad android --abi=aarch64 install-toolchain
 
-            echo "== 构建 Android APK =="
+            echo "== 生成 Cargo.lock（cargo-makepad pkgid 前置要求）并构建 Android APK =="
+            if [ ! -f Cargo.lock ]; then cargo generate-lockfile; fi
             cargo makepad android --abi=aarch64 --no-icon build -p lan-app --release
 
             APK_DIR="$CARGO_TARGET_DIR/android/makepad-android-apk/lan_app/apk"

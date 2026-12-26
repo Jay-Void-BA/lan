@@ -44,8 +44,13 @@ impl App {
         if (win_w - 390.0).abs() > 0.5 || (win_h - 844.0).abs() > 0.5 {
             let mut win = self.ui.widget(cx, ids!(main_window));
             script_apply_eval!(cx, win, {
+                use mod.pod.vec2
                 window +: { inner_size: vec2(#(win_w), #(win_h)) }
             });
+            cx.push_unique_platform_op(CxOsOp::ResizeWindow(
+                CxWindowPool::id_zero(),
+                dvec2(win_w, win_h),
+            ));
             self.state.viewport_width = win_w;
             self.state.card_cover_height = compute_cover_height(win_w);
         }
@@ -258,7 +263,8 @@ impl App {
             let offset = self.state.pivot_bounce_offset;
             let mut pivot_row = self.ui.view(cx, ids!(pivot_scroll_row));
             script_apply_eval!(cx, pivot_row, {
-                margin: { left: #(offset) }
+                use mod.prelude.widgets.*
+                margin: Inset { left: #(offset) top: 0 right: 0 bottom: 0 }
             });
             self.ui.redraw(cx);
         }
@@ -399,7 +405,8 @@ impl App {
                         self.state.pivot_bounce_target = damped;
                         let mut pivot_row = self.ui.view(cx, ids!(pivot_scroll_row));
                         script_apply_eval!(cx, pivot_row, {
-                            margin: { left: #(damped) }
+                            use mod.prelude.widgets.*
+                            margin: Inset { left: #(damped) top: 0 right: 0 bottom: 0 }
                         });
                         self.ui.redraw(cx);
                     }

@@ -9,7 +9,7 @@ use makepad_widgets::image_cache::ImageCacheImpl;
 use makepad_widgets::makepad_platform::event::TouchState;
 use makepad_widgets::*;
 
-use crate::state::{truncate_display_width, wrap_title_two_lines, AppState, UiIntent};
+use crate::state::{truncate_display_width, AppState, UiIntent};
 use crate::theme::ThemeMode;
 
 script_mod! {
@@ -225,19 +225,19 @@ script_mod! {
                     width: Fill
                     height: Fill
                     flow: Down
-                    align: { y: 1.0 }
+                    align: Align { x: 0.0 y: 1.0 }
                     padding: 5
 
                     badge_row := View {
                         width: Fill
                         height: Fit
                         flow: Right
-                        align: { y: 0.5 }
+                        align: Align { x: 0.0 y: 0.5 }
 
                         play_badge := RoundedView {
                             width: Fit
                             height: Fit
-                            padding: { left: 5 right: 5 top: 2 bottom: 2 }
+                            padding: Inset { left: 5 right: 5 top: 2 bottom: 2 }
                             show_bg: true
                             new_batch: true
                             draw_bg.color: #x090C10CC
@@ -259,7 +259,7 @@ script_mod! {
                         dur_badge := RoundedView {
                             width: Fit
                             height: Fit
-                            padding: { left: 5 right: 5 top: 2 bottom: 2 }
+                            padding: Inset { left: 5 right: 5 top: 2 bottom: 2 }
                             show_bg: true
                             new_batch: true
                             draw_bg.color: #x090C10CC
@@ -282,10 +282,10 @@ script_mod! {
             title_label := Label {
                 width: Fill
                 height: Fit
-                margin: { top: 6 left: 1 right: 1 }
+                margin: Inset { top: 6 left: 1 right: 1 bottom: 0 }
                 draw_text +: {
                     color: #xECEDF0
-                    text_style +: { font_size: 13.5 }
+                    text_style +: { font_size: 13.0 }
                 }
                 text: ""
             }
@@ -294,8 +294,8 @@ script_mod! {
                 width: Fill
                 height: Fit
                 flow: Right
-                align: { y: 0.5 }
-                margin: { top: 4 left: 1 right: 1 }
+                align: Align { x: 0.0 y: 0.5 }
+                margin: Inset { top: 4 left: 1 right: 1 bottom: 0 }
 
                 up_label := Label {
                     width: Fill
@@ -310,7 +310,7 @@ script_mod! {
                 count_label := Label {
                     width: Fit
                     height: Fit
-                    margin: { left: 6 }
+                    margin: Inset { left: 6 right: 0 top: 0 bottom: 0 }
                     draw_text +: {
                         color: #x9499A3
                         text_style +: { font_size: 11.5 }
@@ -336,7 +336,7 @@ script_mod! {
         sk_line1 := RoundedView {
             width: Fill
             height: 12
-            margin: { top: 8 right: 10 }
+            margin: Inset { top: 8 right: 10 left: 0 bottom: 0 }
             show_bg: true
             draw_bg.color: #x141518
             draw_bg.border_radius: 4.0
@@ -344,7 +344,7 @@ script_mod! {
         sk_line2 := RoundedView {
             width: 110
             height: 10
-            margin: { top: 6 }
+            margin: Inset { top: 6 left: 0 right: 0 bottom: 0 }
             show_bg: true
             draw_bg.color: #x0D0E10
             draw_bg.border_radius: 4.0
@@ -355,7 +355,7 @@ script_mod! {
         width: Fill
         height: Fit
         flow: Right
-        padding: { left: 8 right: 8 bottom: 14 }
+        padding: Inset { left: 8 right: 8 top: 0 bottom: 14 }
         spacing: 8
 
         left_card := mod.widgets.VideoCard {}
@@ -366,7 +366,7 @@ script_mod! {
         width: Fill
         height: Fit
         flow: Right
-        padding: { left: 8 right: 8 bottom: 14 }
+        padding: Inset { left: 8 right: 8 top: 0 bottom: 14 }
         spacing: 8
 
         sk_left := mod.widgets.VideoSkeletonCard {}
@@ -376,14 +376,14 @@ script_mod! {
     mod.widgets.ErrorBar = View {
         width: Fill
         height: Fit
-        padding: { left: 8 right: 8 top: 4 bottom: 10 }
+        padding: Inset { left: 8 right: 8 top: 4 bottom: 10 }
 
         error_box := RoundedView {
             width: Fill
             height: Fit
             flow: Right
-            align: { y: 0.5 }
-            padding: { left: 12 right: 10 top: 8 bottom: 8 }
+            align: Align { x: 0.0 y: 0.5 }
+            padding: Inset { left: 12 right: 10 top: 8 bottom: 8 }
             show_bg: true
             new_batch: true
             draw_bg.color: #x141518
@@ -404,8 +404,8 @@ script_mod! {
             retry_btn := RoundedView {
                 width: Fit
                 height: Fit
-                padding: { left: 12 right: 12 top: 6 bottom: 6 }
-                margin: { left: 8 }
+                padding: Inset { left: 12 right: 12 top: 6 bottom: 6 }
+                margin: Inset { left: 8 right: 0 top: 0 bottom: 0 }
                 show_bg: true
                 new_batch: true
                 draw_bg.color: #x1B1D22
@@ -473,7 +473,7 @@ pub struct FeedList {
     #[rust]
     last_cover_h: f64,
     #[rust]
-    themed_rows: HashMap<usize, ThemeMode>,
+    themed_rows: HashMap<(usize, bool), ThemeMode>,
     #[rust]
     error_retry_area: Area,
 }
@@ -521,9 +521,16 @@ impl FeedList {
             });
         }
 
-        // Titles: crisp 2-line wrap without middle dots anywhere in metadata.
-        let wrapped = wrap_title_two_lines(&card.title, 24);
-        content.label(cx, ids!(title_label)).set_text(cx, &wrapped);
+        // Titles: natural Makepad wrapping capped to <= 2 lines without manual '\n'.
+        let max_title_units = if state.viewport_width <= 370.0 {
+            36
+        } else {
+            40
+        };
+        let display_title = truncate_display_width(&card.title, max_title_units);
+        content
+            .label(cx, ids!(title_label))
+            .set_text(cx, &display_title);
 
         let up_text = truncate_display_width(&card.up_name, 14);
         content.label(cx, ids!(up_label)).set_text(cx, &up_text);
@@ -821,9 +828,10 @@ impl Widget for FeedList {
                     } else if item_id < err_rows + content_rows {
                         let row_idx = item_id - err_rows;
                         if feed_len == 0 && loading {
+                            let key = (item_id, true);
                             let item = list.item(cx, item_id, id!(DualSkeletonRow));
-                            let need_theme = self.themed_rows.get(&item_id) != Some(&theme);
-                            let need_resize = height_changed || !self.themed_rows.contains_key(&item_id);
+                            let need_theme = self.themed_rows.get(&key) != Some(&theme);
+                            let need_resize = height_changed || !self.themed_rows.contains_key(&key);
                             if need_theme || need_resize {
                                 let sk_left = item.widget(cx, ids!(sk_left));
                                 let sk_right = item.widget(cx, ids!(sk_right));
@@ -841,13 +849,14 @@ impl Widget for FeedList {
                                     cover_h,
                                     need_resize,
                                 );
-                                self.themed_rows.insert(item_id, theme);
+                                self.themed_rows.insert(key, theme);
                             }
                             item.draw_all_unscoped(cx);
                         } else {
+                            let key = (item_id, false);
                             let item = list.item(cx, item_id, id!(DualCardRow));
-                            let need_theme = self.themed_rows.get(&item_id) != Some(&theme);
-                            let need_resize = height_changed || !self.themed_rows.contains_key(&item_id);
+                            let need_theme = self.themed_rows.get(&key) != Some(&theme);
+                            let need_resize = height_changed || !self.themed_rows.contains_key(&key);
                             let left_idx = row_idx * 2;
                             let right_idx = left_idx + 1;
                             let left_card = state.feed(channel).cards.get(left_idx).cloned();
@@ -889,7 +898,7 @@ impl Widget for FeedList {
                             }
 
                             if need_theme {
-                                self.themed_rows.insert(item_id, theme);
+                                self.themed_rows.insert(key, theme);
                             }
                             item.draw_all_unscoped(cx);
 

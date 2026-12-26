@@ -471,7 +471,28 @@ impl DiscoverClient {
 
     async fn fetch_live(&self, page: u32) -> Result<Vec<FeedCard>, CoreError> {
         let url = format!(
-            "{}/xlive/web-interface/v1/second/getListByArea?platform=web&sort=online&parent_area_id=0&area_id=0&page_size={DEFAULT_PAGE_SIZE}&page={page}",
+            "{}/room/v3/area/getRoomList?platform=web&parent_area_id=0&area_id=0&sort_type=online&page={page}&page_size={DEFAULT_PAGE_SIZE}",
+            self.inner.live_base
+        );
+        let json = self.get_json(&url, LIVE_REFERER, LIVE_ORIGIN).await?;
+        let (code, _) = response_code_and_message(&json);
+        if code == 0 {
+            let cards = json
+                .pointer("/data/list")
+                .and_then(Value::as_array)
+                .map(|items| items.iter().filter_map(parse_live_card).collect::<Vec<_>>())
+                .unwrap_or_default();
+            if !cards.is_empty() {
+                return Ok(cards);
+            }
+        }
+
+        self.fetch_live_fallback().await
+    }
+
+    async fn fetch_live_fallback(&self) -> Result<Vec<FeedCard>, CoreError> {
+        let url = format!(
+            "{}/xlive/web-interface/v1/webMain/getList?platform=web",
             self.inner.live_base
         );
         let json = self.get_json(&url, LIVE_REFERER, LIVE_ORIGIN).await?;
@@ -481,7 +502,7 @@ impl DiscoverClient {
         }
 
         Ok(json
-            .pointer("/data/list")
+            .pointer("/data/recommend_room_list")
             .and_then(Value::as_array)
             .map(|items| items.iter().filter_map(parse_live_card).collect::<Vec<_>>())
             .unwrap_or_default())

@@ -109,8 +109,8 @@ impl TurnstileView {
         self.target_angle_rad = self.angle_rad;
         self.tx = 12.0;
         self.target_tx = 12.0;
-        self.alpha = 0.96;
-        self.target_alpha = 0.96;
+        self.alpha = 1.0;
+        self.target_alpha = 1.0;
         self.pivot_x = 0.0;
         self.animating = false;
         self.last_time = None;

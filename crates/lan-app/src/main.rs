@@ -15,7 +15,7 @@ mod widgets;
 use crate::bridge::CoreBridge;
 use crate::state::{AppPage, AppState};
 
-app_main!(App, font_set: International);
+app_main!(App, font_set: System);
 
 script_mod! {
     use mod.prelude.widgets.*
@@ -69,7 +69,7 @@ script_mod! {
                                         width: Fill
                                         height: 48
                                         flow: Right
-                                        align: { y: 0.5 }
+                                        align: Align { x: 0.0 y: 0.5 }
                                         show_bg: true
                                         new_batch: true
                                         draw_bg.color: #x000000
@@ -80,22 +80,22 @@ script_mod! {
                                             clip_x: true
                                             clip_y: true
                                             flow: Right
-                                            align: { y: 0.5 }
+                                            align: Align { x: 0.0 y: 0.5 }
 
                                             pivot_scroll_row := View {
                                                 width: Fit
                                                 height: Fill
                                                 flow: Right
-                                                align: { y: 0.5 }
-                                                padding: { left: 10 }
+                                                align: Align { x: 0.0 y: 0.5 }
+                                                padding: Inset { left: 10 right: 0 top: 0 bottom: 0 }
                                                 spacing: 6
 
                                                 pivot_recommend := SolidView {
                                                     width: Fit
                                                     height: Fill
                                                     flow: Down
-                                                    align: { x: 0.5 y: 0.5 }
-                                                    padding: { left: 8 right: 8 }
+                                                    align: Align { x: 0.5 y: 0.5 }
+                                                    padding: Inset { left: 8 right: 8 top: 0 bottom: 0 }
                                                     show_bg: true
                                                     new_batch: true
                                                     draw_bg.color: #x00000000
@@ -112,7 +112,7 @@ script_mod! {
                                                     pivot_recommend_bar := SolidView {
                                                         width: 24
                                                         height: 2.5
-                                                        margin: { top: 4 }
+                                                        margin: Inset { left: 0 right: 0 top: 4 bottom: 0 }
                                                         show_bg: true
                                                         draw_bg.color: #x7CA3D1
                                                     }
@@ -122,8 +122,8 @@ script_mod! {
                                                     width: Fit
                                                     height: Fill
                                                     flow: Down
-                                                    align: { x: 0.5 y: 0.5 }
-                                                    padding: { left: 8 right: 8 }
+                                                    align: Align { x: 0.5 y: 0.5 }
+                                                    padding: Inset { left: 8 right: 8 top: 0 bottom: 0 }
                                                     show_bg: true
                                                     new_batch: true
                                                     draw_bg.color: #x00000000
@@ -140,7 +140,7 @@ script_mod! {
                                                     pivot_popular_bar := SolidView {
                                                         width: 24
                                                         height: 2.5
-                                                        margin: { top: 4 }
+                                                        margin: Inset { left: 0 right: 0 top: 4 bottom: 0 }
                                                         show_bg: true
                                                         draw_bg.color: #x00000000
                                                     }
@@ -150,8 +150,8 @@ script_mod! {
                                                     width: Fit
                                                     height: Fill
                                                     flow: Down
-                                                    align: { x: 0.5 y: 0.5 }
-                                                    padding: { left: 8 right: 8 }
+                                                    align: Align { x: 0.5 y: 0.5 }
+                                                    padding: Inset { left: 8 right: 8 top: 0 bottom: 0 }
                                                     show_bg: true
                                                     new_batch: true
                                                     draw_bg.color: #x00000000
@@ -168,7 +168,7 @@ script_mod! {
                                                     pivot_partition_bar := SolidView {
                                                         width: 24
                                                         height: 2.5
-                                                        margin: { top: 4 }
+                                                        margin: Inset { left: 0 right: 0 top: 4 bottom: 0 }
                                                         show_bg: true
                                                         draw_bg.color: #x00000000
                                                     }
@@ -178,8 +178,8 @@ script_mod! {
                                                     width: Fit
                                                     height: Fill
                                                     flow: Down
-                                                    align: { x: 0.5 y: 0.5 }
-                                                    padding: { left: 8 right: 8 }
+                                                    align: Align { x: 0.5 y: 0.5 }
+                                                    padding: Inset { left: 8 right: 8 top: 0 bottom: 0 }
                                                     show_bg: true
                                                     new_batch: true
                                                     draw_bg.color: #x00000000
@@ -196,7 +196,7 @@ script_mod! {
                                                     pivot_live_bar := SolidView {
                                                         width: 24
                                                         height: 2.5
-                                                        margin: { top: 4 }
+                                                        margin: Inset { left: 0 right: 0 top: 4 bottom: 0 }
                                                         show_bg: true
                                                         draw_bg.color: #x00000000
                                                     }
@@ -207,8 +207,8 @@ script_mod! {
                                                     width: Fit
                                                     height: Fill
                                                     flow: Down
-                                                    align: { x: 0.0 y: 0.5 }
-                                                    padding: { left: 8 right: 12 }
+                                                    align: Align { x: 0.0 y: 0.5 }
+                                                    padding: Inset { left: 8 right: 12 top: 0 bottom: 0 }
 
                                                     pivot_peek_label := Label {
                                                         width: Fit
@@ -219,7 +219,7 @@ script_mod! {
                                                         }
                                                         text: "番剧"
                                                     }
-                                                    View { width: 24 height: 2.5 margin: { top: 4 } }
+                                                    View { width: 24 height: 2.5 margin: Inset { left: 0 right: 0 top: 4 bottom: 0 } }
                                                 }
                                             }
                                         }
@@ -229,8 +229,8 @@ script_mod! {
                                             width: Fit
                                             height: Fill
                                             flow: Right
-                                            align: { y: 0.5 }
-                                            padding: { left: 6 right: 8 }
+                                            align: Align { x: 0.0 y: 0.5 }
+                                            padding: Inset { left: 6 right: 8 top: 0 bottom: 0 }
                                             show_bg: true
                                             new_batch: true
                                             draw_bg.color: #x000000
@@ -238,8 +238,8 @@ script_mod! {
                                             story_btn := RoundedView {
                                                 width: Fit
                                                 height: 30
-                                                align: { x: 0.5 y: 0.5 }
-                                                padding: { left: 10 right: 10 }
+                                                align: Align { x: 0.5 y: 0.5 }
+                                                padding: Inset { left: 10 right: 10 top: 0 bottom: 0 }
                                                 show_bg: true
                                                 new_batch: true
                                                 draw_bg.color: #x141518
@@ -272,22 +272,22 @@ script_mod! {
                                             width: Fill
                                             height: Fill
                                             flow: Down
-                                            align: { y: 0.0 }
-                                            padding: { left: 12 right: 12 top: 8 }
+                                            align: Align { x: 0.0 y: 0.0 }
+                                            padding: Inset { left: 12 right: 12 top: 8 bottom: 0 }
                                             visible: false
 
                                             story_banner_card := RoundedView {
                                                 width: Fill
                                                 height: Fit
                                                 flow: Right
-                                                align: { y: 0.5 }
-                                                padding: { left: 14 right: 10 top: 12 bottom: 12 }
+                                                align: Align { x: 0.0 y: 0.5 }
+                                                padding: Inset { left: 14 right: 10 top: 12 bottom: 12 }
                                                 show_bg: true
                                                 new_batch: true
                                                 draw_bg.color: #x141518
                                                 draw_bg.border_color: #x262930
                                                 draw_bg.border_size: 1.0
-                                                draw_bg.border_radius: 10.0
+                                                draw_bg.border_radius: 8.0
 
                                                 View {
                                                     width: Fill
@@ -318,8 +318,8 @@ script_mod! {
                                                 story_close_btn := RoundedView {
                                                     width: Fit
                                                     height: Fit
-                                                    margin: { left: 10 }
-                                                    padding: { left: 12 right: 12 top: 6 bottom: 6 }
+                                                    margin: Inset { left: 10 right: 0 top: 0 bottom: 0 }
+                                                    padding: Inset { left: 12 right: 12 top: 6 bottom: 6 }
                                                     show_bg: true
                                                     new_batch: true
                                                     draw_bg.color: #x1B1D22
@@ -344,14 +344,14 @@ script_mod! {
                                             width: Fill
                                             height: Fill
                                             flow: Down
-                                            align: { x: 0.5 y: 1.0 }
-                                            padding: { left: 20 right: 20 bottom: 12 }
+                                            align: Align { x: 0.5 y: 1.0 }
+                                            padding: Inset { left: 20 right: 20 top: 0 bottom: 12 }
                                             visible: false
 
                                             toast_card := RoundedView {
                                                 width: Fit
                                                 height: Fit
-                                                padding: { left: 14 right: 14 top: 8 bottom: 8 }
+                                                padding: Inset { left: 14 right: 14 top: 8 bottom: 8 }
                                                 show_bg: true
                                                 new_batch: true
                                                 draw_bg.color: #x141518
@@ -387,8 +387,8 @@ script_mod! {
                                         width: Fill
                                         height: 48
                                         flow: Right
-                                        align: { y: 0.5 }
-                                        padding: { left: 16 right: 16 }
+                                        align: Align { x: 0.0 y: 0.5 }
+                                        padding: Inset { left: 16 right: 16 top: 0 bottom: 0 }
                                         show_bg: true
                                         new_batch: true
                                         draw_bg.color: #x000000
@@ -415,21 +415,21 @@ script_mod! {
                                         width: Fill
                                         height: Fill
                                         flow: Down
-                                        padding: { left: 16 right: 16 top: 20 }
+                                        padding: Inset { left: 16 right: 16 top: 20 bottom: 0 }
 
                                         dynamic_empty_card := RoundedView {
                                             width: Fill
                                             height: Fit
                                             flow: Down
-                                            align: { x: 0.5 }
-                                            padding: { left: 20 right: 20 top: 28 bottom: 28 }
+                                            align: Align { x: 0.5 y: 0.0 }
+                                            padding: Inset { left: 20 right: 20 top: 28 bottom: 28 }
                                             spacing: 10
                                             show_bg: true
                                             new_batch: true
                                             draw_bg.color: #x141518
                                             draw_bg.border_color: #x262930
                                             draw_bg.border_size: 1.0
-                                            draw_bg.border_radius: 10.0
+                                            draw_bg.border_radius: 8.0
 
                                             dynamic_empty_title := Label {
                                                 width: Fit
@@ -454,9 +454,9 @@ script_mod! {
                                             dynamic_back_discover_btn := RoundedView {
                                                 width: Fit
                                                 height: 40
-                                                margin: { top: 8 }
-                                                padding: { left: 22 right: 22 }
-                                                align: { x: 0.5 y: 0.5 }
+                                                margin: Inset { left: 0 right: 0 top: 8 bottom: 0 }
+                                                padding: Inset { left: 22 right: 22 top: 0 bottom: 0 }
+                                                align: Align { x: 0.5 y: 0.5 }
                                                 show_bg: true
                                                 new_batch: true
                                                 draw_bg.color: #x7CA3D1
@@ -490,8 +490,8 @@ script_mod! {
                                         width: Fill
                                         height: 48
                                         flow: Right
-                                        align: { y: 0.5 }
-                                        padding: { left: 16 right: 16 }
+                                        align: Align { x: 0.0 y: 0.5 }
+                                        padding: Inset { left: 16 right: 16 top: 0 bottom: 0 }
                                         show_bg: true
                                         new_batch: true
                                         draw_bg.color: #x000000
@@ -519,14 +519,14 @@ script_mod! {
                                         width: Fill
                                         height: 52
                                         flow: Right
-                                        align: { y: 0.5 }
-                                        padding: { left: 12 right: 12 }
+                                        align: Align { x: 0.0 y: 0.5 }
+                                        padding: Inset { left: 12 right: 12 top: 0 bottom: 0 }
                                         spacing: 8
 
                                         seg_history := RoundedView {
                                             width: Fill
                                             height: 34
-                                            align: { x: 0.5 y: 0.5 }
+                                            align: Align { x: 0.5 y: 0.5 }
                                             show_bg: true
                                             new_batch: true
                                             draw_bg.color: #x22242A
@@ -548,7 +548,7 @@ script_mod! {
                                         seg_bangumi := RoundedView {
                                             width: Fill
                                             height: 34
-                                            align: { x: 0.5 y: 0.5 }
+                                            align: Align { x: 0.5 y: 0.5 }
                                             show_bg: true
                                             new_batch: true
                                             draw_bg.color: #x141518
@@ -570,7 +570,7 @@ script_mod! {
                                         seg_favorites := RoundedView {
                                             width: Fill
                                             height: 34
-                                            align: { x: 0.5 y: 0.5 }
+                                            align: Align { x: 0.5 y: 0.5 }
                                             show_bg: true
                                             new_batch: true
                                             draw_bg.color: #x141518
@@ -592,7 +592,7 @@ script_mod! {
                                         seg_offline := RoundedView {
                                             width: Fill
                                             height: 34
-                                            align: { x: 0.5 y: 0.5 }
+                                            align: Align { x: 0.5 y: 0.5 }
                                             show_bg: true
                                             new_batch: true
                                             draw_bg.color: #x141518
@@ -616,21 +616,21 @@ script_mod! {
                                         width: Fill
                                         height: Fill
                                         flow: Down
-                                        padding: { left: 16 right: 16 top: 12 }
+                                        padding: Inset { left: 16 right: 16 top: 12 bottom: 0 }
 
                                         library_empty_card := RoundedView {
                                             width: Fill
                                             height: Fit
                                             flow: Down
-                                            align: { x: 0.5 }
-                                            padding: { left: 20 right: 20 top: 32 bottom: 32 }
+                                            align: Align { x: 0.5 y: 0.0 }
+                                            padding: Inset { left: 20 right: 20 top: 32 bottom: 32 }
                                             spacing: 8
                                             show_bg: true
                                             new_batch: true
                                             draw_bg.color: #x141518
                                             draw_bg.border_color: #x262930
                                             draw_bg.border_size: 1.0
-                                            draw_bg.border_radius: 10.0
+                                            draw_bg.border_radius: 8.0
 
                                             library_empty_title := Label {
                                                 width: Fit
@@ -669,8 +669,8 @@ script_mod! {
                                         width: Fill
                                         height: 48
                                         flow: Right
-                                        align: { y: 0.5 }
-                                        padding: { left: 16 right: 16 }
+                                        align: Align { x: 0.0 y: 0.5 }
+                                        padding: Inset { left: 16 right: 16 top: 0 bottom: 0 }
                                         show_bg: true
                                         new_batch: true
                                         draw_bg.color: #x000000
@@ -697,7 +697,7 @@ script_mod! {
                                         width: Fill
                                         height: Fill
                                         flow: Down
-                                        padding: { left: 16 right: 16 top: 16 }
+                                        padding: Inset { left: 16 right: 16 top: 16 bottom: 0 }
                                         spacing: 12
 
                                         // Guest account card.
@@ -705,7 +705,7 @@ script_mod! {
                                             width: Fill
                                             height: Fit
                                             flow: Right
-                                            align: { y: 0.5 }
+                                            align: Align { x: 0.0 y: 0.5 }
                                             padding: 16
                                             spacing: 14
                                             show_bg: true
@@ -713,12 +713,12 @@ script_mod! {
                                             draw_bg.color: #x141518
                                             draw_bg.border_color: #x262930
                                             draw_bg.border_size: 1.0
-                                            draw_bg.border_radius: 10.0
+                                            draw_bg.border_radius: 8.0
 
                                             profile_avatar := RoundedView {
                                                 width: 48
                                                 height: 48
-                                                align: { x: 0.5 y: 0.5 }
+                                                align: Align { x: 0.5 y: 0.5 }
                                                 show_bg: true
                                                 draw_bg.color: #x22242A
                                                 draw_bg.border_color: #x262930
@@ -742,13 +742,13 @@ script_mod! {
                                                     text: "未登录"
                                                 }
                                                 profile_guest_hint := Label {
-                                                    width: Fit
+                                                    width: Fill
                                                     height: Fit
                                                     draw_text +: {
                                                         color: #x9499A3
                                                         text_style +: { font_size: 12.5 }
                                                     }
-                                                    text: "当前为游客浏览模式，扫码登录将在 Slice 2 接入"
+                                                    text: "游客模式，登录后同步收藏与历史"
                                                 }
                                             }
                                         }
@@ -756,16 +756,16 @@ script_mod! {
                                         // Lightweight Settings row (Decision 2A).
                                         profile_settings_row := RoundedView {
                                             width: Fill
-                                            height: 54
+                                            height: Fit
                                             flow: Right
-                                            align: { y: 0.5 }
-                                            padding: { left: 16 right: 14 }
+                                            align: Align { x: 0.0 y: 0.5 }
+                                            padding: Inset { left: 14 right: 14 top: 12 bottom: 12 }
                                             show_bg: true
                                             new_batch: true
                                             draw_bg.color: #x141518
                                             draw_bg.border_color: #x262930
                                             draw_bg.border_size: 1.0
-                                            draw_bg.border_radius: 10.0
+                                            draw_bg.border_radius: 8.0
 
                                             View {
                                                 width: Fill
@@ -783,7 +783,7 @@ script_mod! {
                                                     text: "设置"
                                                 }
                                                 profile_settings_hint := Label {
-                                                    width: Fit
+                                                    width: Fill
                                                     height: Fit
                                                     draw_text +: {
                                                         color: #x9499A3
@@ -795,10 +795,12 @@ script_mod! {
 
                                             profile_chev_dark := View {
                                                 width: Fit height: Fit
+                                                align: Align { x: 0.5 y: 0.5 }
                                                 mod.widgets.IconChevronDark {}
                                             }
                                             profile_chev_light := View {
                                                 width: Fit height: Fit
+                                                align: Align { x: 0.5 y: 0.5 }
                                                 visible: false
                                                 mod.widgets.IconChevronLight {}
                                             }
@@ -807,16 +809,16 @@ script_mod! {
                                         // Zig Engine FFI active smoke status row.
                                         profile_zig_row := RoundedView {
                                             width: Fill
-                                            height: 52
+                                            height: Fit
                                             flow: Right
-                                            align: { y: 0.5 }
-                                            padding: { left: 16 right: 16 }
+                                            align: Align { x: 0.0 y: 0.5 }
+                                            padding: Inset { left: 14 right: 14 top: 12 bottom: 12 }
                                             show_bg: true
                                             new_batch: true
                                             draw_bg.color: #x141518
                                             draw_bg.border_color: #x262930
                                             draw_bg.border_size: 1.0
-                                            draw_bg.border_radius: 10.0
+                                            draw_bg.border_radius: 8.0
 
                                             profile_zig_label := Label {
                                                 width: Fill
@@ -847,8 +849,8 @@ script_mod! {
                                 width: Fill
                                 height: 52
                                 flow: Right
-                                align: { y: 0.5 }
-                                padding: { left: 10 right: 6 }
+                                align: Align { x: 0.0 y: 0.5 }
+                                padding: Inset { left: 10 right: 6 top: 0 bottom: 0 }
                                 show_bg: true
                                 new_batch: true
                                 draw_bg.color: #x000000
@@ -857,8 +859,8 @@ script_mod! {
                                     width: Fill
                                     height: 38
                                     flow: Right
-                                    align: { y: 0.5 }
-                                    padding: { left: 12 right: 12 }
+                                    align: Align { x: 0.0 y: 0.5 }
+                                    padding: Inset { left: 14 right: 12 top: 0 bottom: 0 }
                                     spacing: 8
                                     show_bg: true
                                     new_batch: true
@@ -892,8 +894,8 @@ script_mod! {
                                 search_settings_btn := SolidView {
                                     width: 44
                                     height: 44
-                                    align: { x: 0.5 y: 0.5 }
-                                    margin: { left: 2 }
+                                    align: Align { x: 0.5 y: 0.5 }
+                                    margin: Inset { left: 2 right: 0 top: 0 bottom: 0 }
                                     show_bg: true
                                     draw_bg.color: #x00000000
 
@@ -930,7 +932,7 @@ script_mod! {
                                     width: Fill
                                     height: Fill
                                     flow: Down
-                                    align: { x: 0.5 y: 0.5 }
+                                    align: Align { x: 0.5 y: 0.5 }
                                     spacing: 2
                                     show_bg: true
                                     new_batch: true
@@ -956,7 +958,7 @@ script_mod! {
                                     width: Fill
                                     height: Fill
                                     flow: Down
-                                    align: { x: 0.5 y: 0.5 }
+                                    align: Align { x: 0.5 y: 0.5 }
                                     spacing: 2
                                     show_bg: true
                                     new_batch: true
@@ -982,7 +984,7 @@ script_mod! {
                                     width: Fill
                                     height: Fill
                                     flow: Down
-                                    align: { x: 0.5 y: 0.5 }
+                                    align: Align { x: 0.5 y: 0.5 }
                                     spacing: 2
                                     show_bg: true
                                     new_batch: true
@@ -1008,7 +1010,7 @@ script_mod! {
                                     width: Fill
                                     height: Fill
                                     flow: Down
-                                    align: { x: 0.5 y: 0.5 }
+                                    align: Align { x: 0.5 y: 0.5 }
                                     spacing: 2
                                     show_bg: true
                                     new_batch: true
@@ -1062,8 +1064,8 @@ script_mod! {
                                     width: Fill
                                     height: 48
                                     flow: Right
-                                    align: { y: 0.5 }
-                                    padding: { left: 4 right: 16 }
+                                    align: Align { x: 0.0 y: 0.5 }
+                                    padding: Inset { left: 4 right: 16 top: 0 bottom: 0 }
                                     show_bg: true
                                     new_batch: true
                                     draw_bg.color: #x000000
@@ -1071,7 +1073,7 @@ script_mod! {
                                     settings_back_btn := SolidView {
                                         width: 44
                                         height: 44
-                                        align: { x: 0.5 y: 0.5 }
+                                        align: Align { x: 0.5 y: 0.5 }
                                         show_bg: true
                                         draw_bg.color: #x00000000
 
@@ -1089,7 +1091,7 @@ script_mod! {
                                     settings_title := Label {
                                         width: Fit
                                         height: Fit
-                                        margin: { left: 4 }
+                                        margin: Inset { left: 4 right: 0 top: 0 bottom: 0 }
                                         draw_text +: {
                                             color: #xECEDF0
                                             text_style +: { font_size: 20.0 }
@@ -1109,13 +1111,13 @@ script_mod! {
                                     width: Fill
                                     height: Fill
                                     flow: Down
-                                    padding: { left: 16 right: 16 top: 16 }
+                                    padding: Inset { left: 16 right: 16 top: 16 bottom: 0 }
                                     spacing: 10
 
                                     settings_group_display := Label {
                                         width: Fit
                                         height: Fit
-                                        margin: { left: 2 bottom: 2 }
+                                        margin: Inset { left: 2 right: 0 top: 0 bottom: 2 }
                                         draw_text +: {
                                             color: #x9499A3
                                             text_style +: { font_size: 12.0 }
@@ -1127,14 +1129,14 @@ script_mod! {
                                         width: Fill
                                         height: Fit
                                         flow: Down
-                                        padding: { left: 16 right: 16 top: 13 bottom: 13 }
+                                        padding: Inset { left: 16 right: 16 top: 13 bottom: 13 }
                                         spacing: 4
                                         show_bg: true
                                         new_batch: true
                                         draw_bg.color: #x141518
                                         draw_bg.border_color: #x262930
                                         draw_bg.border_size: 1.0
-                                        draw_bg.border_radius: 10.0
+                                        draw_bg.border_radius: 8.0
 
                                         theme_row_title := Label {
                                             width: Fit
@@ -1160,14 +1162,14 @@ script_mod! {
                                         width: Fill
                                         height: Fit
                                         flow: Down
-                                        padding: { left: 16 right: 16 top: 13 bottom: 13 }
+                                        padding: Inset { left: 16 right: 16 top: 13 bottom: 13 }
                                         spacing: 4
                                         show_bg: true
                                         new_batch: true
                                         draw_bg.color: #x141518
                                         draw_bg.border_color: #x262930
                                         draw_bg.border_size: 1.0
-                                        draw_bg.border_radius: 10.0
+                                        draw_bg.border_radius: 8.0
 
                                         motion_row_title := Label {
                                             width: Fit
@@ -1192,7 +1194,7 @@ script_mod! {
                                     settings_group_player := Label {
                                         width: Fit
                                         height: Fit
-                                        margin: { left: 2 top: 8 bottom: 2 }
+                                        margin: Inset { left: 2 right: 0 top: 8 bottom: 2 }
                                         draw_text +: {
                                             color: #x9499A3
                                             text_style +: { font_size: 12.0 }
@@ -1204,14 +1206,14 @@ script_mod! {
                                         width: Fill
                                         height: Fit
                                         flow: Down
-                                        padding: { left: 16 right: 16 top: 13 bottom: 13 }
+                                        padding: Inset { left: 16 right: 16 top: 13 bottom: 13 }
                                         spacing: 4
                                         show_bg: true
                                         new_batch: true
                                         draw_bg.color: #x141518
                                         draw_bg.border_color: #x262930
                                         draw_bg.border_size: 1.0
-                                        draw_bg.border_radius: 10.0
+                                        draw_bg.border_radius: 8.0
 
                                         landscape_row_title := Label {
                                             width: Fit
@@ -1236,7 +1238,7 @@ script_mod! {
                                     settings_group_about := Label {
                                         width: Fit
                                         height: Fit
-                                        margin: { left: 2 top: 8 bottom: 2 }
+                                        margin: Inset { left: 2 right: 0 top: 8 bottom: 2 }
                                         draw_text +: {
                                             color: #x9499A3
                                             text_style +: { font_size: 12.0 }
@@ -1255,7 +1257,7 @@ script_mod! {
                                         draw_bg.color: #x141518
                                         draw_bg.border_color: #x262930
                                         draw_bg.border_size: 1.0
-                                        draw_bg.border_radius: 10.0
+                                        draw_bg.border_radius: 8.0
 
                                         about_card_title := Label {
                                             width: Fit
@@ -1312,7 +1314,7 @@ script_mod! {
                                         about_license_note := Label {
                                             width: Fill
                                             height: Fit
-                                            margin: { top: 4 }
+                                            margin: Inset { left: 0 right: 0 top: 4 bottom: 0 }
                                             draw_text +: {
                                                 color: #x9499A3
                                                 text_style +: { font_size: 11.5 }
