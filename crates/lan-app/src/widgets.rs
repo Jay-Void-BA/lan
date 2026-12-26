@@ -1132,7 +1132,7 @@ impl Widget for FeedList {
                         item.draw_all_unscoped(cx);
                     } else if has_error && item_id == 1 {
                         let item = list.item(cx, item_id, id!(ErrorBar));
-                        let mut err_lbl = item.label(cx, ids!(error_label));
+                        let err_lbl = item.label(cx, ids!(error_label));
                         let retry_btn = item.view(cx, ids!(retry_btn));
                         if let Some(msg) = &error_msg {
                             let short = truncate_display_width(&strip_middle_dots(msg), 34);

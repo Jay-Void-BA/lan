@@ -20,7 +20,7 @@ use crate::bridge::{CoreBridge, CoreCommand, CoreEvent};
 use crate::state::{
     compute_cover_height, compute_player_stage_height, fallback_comments, fallback_hot_words,
     fallback_preview_card, parse_preview_window_size, strip_middle_dots, truncate_display_width,
-    AppState, CachedCoverTextures, DanmakuOverlayLine, LibrarySegment, OverlayPage, PlayerTab,
+    CachedCoverTextures, DanmakuOverlayLine, LibrarySegment, OverlayPage, PlayerTab,
     PreviewConfig, PreviewPage, RootPivot, UiIntent, QUALITY_OPTIONS, SPEED_OPTIONS,
 };
 use crate::theme::palette;
@@ -1076,7 +1076,7 @@ impl App {
                 ids!(p_part_2),
                 ids!(p_part_3),
             ]
-            .iter()
+            .into_iter()
             .enumerate()
             {
                 if self.tapped(cx, event, id) {
@@ -1087,7 +1087,7 @@ impl App {
                 }
             }
             for (i, id) in [ids!(p_related_0), ids!(p_related_1), ids!(p_related_2)]
-                .iter()
+                .into_iter()
                 .enumerate()
             {
                 if self.tapped(cx, event, id) {
@@ -1132,7 +1132,7 @@ impl App {
                 ids!(hot_word_4),
                 ids!(hot_word_5),
             ];
-            for (idx, id) in hot_ids.iter().enumerate() {
+            for (idx, id) in hot_ids.into_iter().enumerate() {
                 if self.tapped(cx, event, id) {
                     if let Some(word) = self.state.search.hot_words.get(idx).cloned() {
                         self.ui
@@ -2090,7 +2090,7 @@ impl App {
                 ids!(p_related_2),
             ),
         ];
-        for (i, (row_id, t_id, u_id, div_id)) in rel_slots.iter().enumerate() {
+        for (i, (row_id, t_id, u_id, div_id)) in rel_slots.into_iter().enumerate() {
             if let Some(item) = rel.get(i) {
                 self.ui.view(cx, row_id).set_visible(cx, true);
                 if i == 1 {
@@ -2128,7 +2128,7 @@ impl App {
             (ids!(p_part_2_label), ids!(p_part_2_bar)),
             (ids!(p_part_3_label), ids!(p_part_3_bar)),
         ]
-        .iter()
+        .into_iter()
         .enumerate()
         {
             let is_on = i == sel;
@@ -2277,7 +2277,7 @@ impl App {
         }
 
         self.state.player.danmaku_lines = lines;
-        for (i, (wrap_id, lbl_id)) in slots.iter().enumerate() {
+        for (i, (wrap_id, lbl_id)) in slots.into_iter().enumerate() {
             if let Some(line) = self.state.player.danmaku_lines.get(i) {
                 let mut wrap = self.ui.view(cx, wrap_id);
                 wrap.set_visible(cx, true);
@@ -2313,7 +2313,7 @@ impl App {
             ids!(hot_word_4_lbl),
             ids!(hot_word_5_lbl),
         ];
-        for (i, id) in lbl_ids.iter().enumerate() {
+        for (i, id) in lbl_ids.into_iter().enumerate() {
             if let Some(w) = self.state.search.hot_words.get(i) {
                 self.ui
                     .label(cx, id)
