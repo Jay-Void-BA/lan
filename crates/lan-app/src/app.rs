@@ -19,9 +19,12 @@ use makepad_widgets::*;
 use crate::bridge::{CoreBridge, CoreCommand, CoreEvent};
 use crate::state::{
     compute_cover_height, compute_player_stage_height, fallback_comments, fallback_hot_words,
-    fallback_preview_card, parse_preview_window_size, strip_middle_dots, truncate_display_width,
-    CachedCoverTextures, DanmakuOverlayLine, LibrarySegment, OverlayPage, PlayerTab,
-    PreviewConfig, PreviewPage, RootPivot, UiIntent, QUALITY_OPTIONS, SPEED_OPTIONS,
+    fallback_nested_replies, fallback_preview_card, parse_preview_window_size, strip_middle_dots,
+    truncate_display_width, CachedCoverTextures, DanmakuOverlayLine, LibrarySegment, OverlayPage,
+    PlayerHudKind, PlayerL2Tab, PlayerSheet, PlayerTab, PreviewConfig, PreviewPage, RootPivot,
+    UiIntent, ASPECT_OPTIONS, CODEC_OPTIONS, DM_AREA_OPTIONS, DM_AREA_RATIOS, DM_FONT_OPTIONS,
+    DM_FONT_PX, DM_OPACITY_OPTIONS, DM_SWATCH_HEX, QUALITY_OPTIONS, SPEED_OPTIONS,
+    SUBTITLE_OPTIONS, TIMER_OPTIONS,
 };
 use crate::theme::palette;
 use crate::turnstile::TurnstileView;
@@ -31,11 +34,13 @@ use crate::App;
 const EXIT_GUARD_WINDOW: Duration = Duration::from_secs(2);
 const TOAST_DURATION: Duration = Duration::from_secs(2);
 const PIVOT_PARALLAX_FACTOR: f64 = 0.42;
-const PIVOT_TAB_STRIDE: f64 = 98.0;
+const PIVOT_TAB_STRIDE: f64 = 110.0;
 const EDGE_EXCLUSION_PX: f64 = 20.0;
 const DANMAKU_LINE_HEIGHT: f32 = 24.0;
 const DANMAKU_TOP_MARGIN: f32 = 46.0;
 const DANMAKU_BOTTOM_MARGIN: f32 = 46.0;
+const HOLD_2X_THRESHOLD: Duration = Duration::from_millis(380);
+const HUD_HIDE_DELAY: Duration = Duration::from_millis(900);
 
 const DRAG_AXIS_NONE: u8 = 0;
 const DRAG_AXIS_HORIZ: u8 = 1;
@@ -128,6 +133,9 @@ impl App {
                 self.state.active_pivot = RootPivot::Discover;
                 self.state.overlay = OverlayPage::Settings;
                 self.sync_navigation(cx);
+                if preview.turnstile_deg.is_some() {
+                    self.set_root_receded(cx, true);
+                }
                 self.set_turnstile_state(
                     cx,
                     ids!(settings_turnstile),
@@ -142,9 +150,43 @@ impl App {
                 let fallback = fallback_preview_card();
                 self.populate_player_from_card(cx, &fallback, false);
                 self.state.player.comments = fallback_comments();
+                self.state.player.sheet = preview.player_sheet;
+                self.state.player.hud_kind = preview.player_hud;
+                match preview.player_sheet {
+                    PlayerSheet::Replies => {
+                        if let Some(root) = self.state.player.comments.first().cloned() {
+                            self.state.player.nested_replies = fallback_nested_replies(&root);
+                            self.state.player.nested_root = Some(root);
+                        }
+                    }
+                    PlayerSheet::Composer => {
+                        self.state.player.danmaku_draft =
+                            "纯黑 OLED 配细字重太舒服了".to_string();
+                        self.ui
+                            .text_input(cx, ids!(dm_composer_input))
+                            .set_text(cx, &self.state.player.danmaku_draft);
+                    }
+                    _ => {}
+                }
+                match preview.player_hud {
+                    PlayerHudKind::Seek => {
+                        self.state.player.hud_label = "02:18 / 03:00   +16s".to_string();
+                        self.state.player.hud_ratio = 0.76;
+                    }
+                    PlayerHudKind::Brightness => {
+                        self.state.player.hud_label = "亮度 72%".to_string();
+                        self.state.player.hud_ratio = 0.72;
+                    }
+                    _ => {}
+                }
                 self.step_zig_danmaku(cx);
                 self.sync_player_ui(cx);
+                self.sync_player_sheets_ui(cx);
+                self.sync_player_hud_ui(cx);
                 self.sync_navigation(cx);
+                if preview.turnstile_deg.is_some() {
+                    self.set_root_receded(cx, true);
+                }
                 self.set_turnstile_state(cx, ids!(player_turnstile), preview.turnstile_deg, true);
             }
             PreviewPage::Search => {
@@ -195,6 +237,7 @@ impl App {
                 if let Some(deg) = preview.turnstile_deg {
                     self.state.overlay = OverlayPage::Settings;
                     self.sync_navigation(cx);
+                    self.set_root_receded(cx, true);
                     self.set_turnstile_state(cx, ids!(settings_turnstile), Some(deg), true);
                 } else {
                     self.state.overlay = OverlayPage::None;
@@ -235,6 +278,35 @@ impl App {
             } else if settled {
                 ts.show_settled(cx);
             }
+        }
+    }
+
+    fn set_root_receded(&mut self, cx: &mut Cx, receded: bool) {
+        if let Some(mut ts) = self
+            .ui
+            .widget(cx, ids!(root_launch_turnstile))
+            .borrow_mut::<TurnstileView>()
+        {
+            if receded && self.state.settings.turnstile_3d {
+                ts.set_background_recede(cx, -8.0, 0.22);
+            } else {
+                ts.show_settled(cx);
+            }
+        }
+    }
+
+    fn reconfigure_danmaku_viewport(&mut self) {
+        if let Some(engine) = &mut self.danmaku_engine {
+            let line_h = (DM_FONT_PX[self.state.player.dm_font_idx] * 1.75).max(DANMAKU_LINE_HEIGHT);
+            let _ = engine.configure(DanmakuViewport {
+                width: self.state.viewport_width as f32,
+                height: self.state.player_stage_height as f32,
+                line_height: line_h,
+                top_margin: DANMAKU_TOP_MARGIN,
+                area_ratio: DM_AREA_RATIOS[self.state.player.dm_area_idx],
+                density_limit: 48,
+                speed_scale: SPEED_OPTIONS[self.state.player.speed_idx],
+            });
         }
     }
 
@@ -343,6 +415,12 @@ impl App {
         self.ui
             .label(cx, ids!(profile_zig_status))
             .set_text(cx, &self.state.zig_status_text);
+        let diag = if self.state.zig_ring_ok && self.state.zig_danmaku_ok {
+            "zig-core 弹幕 + 蒙版 + 64 KiB 环形缓冲就绪"
+        } else {
+            self.state.zig_status_text.as_str()
+        };
+        self.ui.label(cx, ids!(l2_engine_diag)).set_text(cx, diag);
     }
 
     pub fn handle_signals(&mut self, cx: &mut Cx) {
@@ -379,8 +457,22 @@ impl App {
                                 && self.state.overlay == OverlayPage::Player
                             {
                                 self.state.player.preview_pending_first_card = false;
+                                let saved_sheet = self.state.player.sheet;
+                                let saved_hud = self.state.player.hud_kind;
+                                let saved_hud_lbl = self.state.player.hud_label.clone();
+                                let saved_hud_ratio = self.state.player.hud_ratio;
+                                let saved_nested_root = self.state.player.nested_root.clone();
+                                let saved_nested_replies = self.state.player.nested_replies.clone();
                                 self.populate_player_from_card(cx, &first, true);
+                                self.state.player.sheet = saved_sheet;
+                                self.state.player.hud_kind = saved_hud;
+                                self.state.player.hud_label = saved_hud_lbl;
+                                self.state.player.hud_ratio = saved_hud_ratio;
+                                self.state.player.nested_root = saved_nested_root;
+                                self.state.player.nested_replies = saved_nested_replies;
                                 self.sync_player_ui(cx);
+                                self.sync_player_sheets_ui(cx);
+                                self.sync_player_hud_ui(cx);
                             }
                             if self.state.active_pivot == RootPivot::Story {
                                 self.sync_story_ui(cx);
@@ -507,6 +599,37 @@ impl App {
                 CoreEvent::CommentsFailed { aid: _ } => {
                     self.state.player.comments_loading = false;
                 }
+                CoreEvent::NestedRepliesLoaded {
+                    aid,
+                    root_rpid,
+                    items,
+                } => {
+                    let cur_aid = self.current_player_aid();
+                    let matches_root = self
+                        .state
+                        .player
+                        .nested_root
+                        .as_ref()
+                        .is_some_and(|r| r.rpid == root_rpid);
+                    if aid == cur_aid && matches_root {
+                        self.state.player.nested_loading = false;
+                        if !items.is_empty() {
+                            self.state.player.nested_replies = items;
+                        }
+                        self.sync_nested_replies_ui(cx);
+                    }
+                }
+                CoreEvent::NestedRepliesFailed { aid: _, root_rpid } => {
+                    if self
+                        .state
+                        .player
+                        .nested_root
+                        .as_ref()
+                        .is_some_and(|r| r.rpid == root_rpid)
+                    {
+                        self.state.player.nested_loading = false;
+                    }
+                }
                 CoreEvent::QrChallengeReady { challenge } => {
                     self.state.auth.busy = false;
                     self.state.auth.error = None;
@@ -575,17 +698,7 @@ impl App {
             self.state.card_cover_height = compute_cover_height(width);
             self.state.player_stage_height = compute_player_stage_height(width);
             self.apply_player_stage_height(cx);
-            if let Some(engine) = &mut self.danmaku_engine {
-                let _ = engine.configure(DanmakuViewport {
-                    width: width as f32,
-                    height: self.state.player_stage_height as f32,
-                    line_height: DANMAKU_LINE_HEIGHT,
-                    top_margin: DANMAKU_TOP_MARGIN,
-                    area_ratio: 0.56,
-                    density_limit: 48,
-                    speed_scale: 1.0,
-                });
-            }
+            self.reconfigure_danmaku_viewport();
             if self.state.active_pivot != RootPivot::Story {
                 self.story_slide_offset = -width;
                 self.story_slide_target = -width;
@@ -623,6 +736,34 @@ impl App {
                 self.ui.view(cx, ids!(toast_layer)).set_visible(cx, false);
             } else {
                 need_next = true;
+            }
+        }
+        // Auto-expire gesture HUD overlay.
+        if let Some(until) = self.stage_hud_hide_at {
+            if now_instant >= until {
+                self.stage_hud_hide_at = None;
+                if !self.state.player.hold_2x {
+                    self.state.player.hud_kind = PlayerHudKind::None;
+                    self.sync_player_hud_ui(cx);
+                }
+            } else {
+                need_next = true;
+            }
+        }
+        // Promote long-press hold on stage (>380ms without drag) to temporary 2.0x speed.
+        if !self.stage_long_press_fired && self.stage_drag_axis == DRAG_AXIS_NONE {
+            if let Some(press_t) = self.stage_press_time {
+                if now_instant.duration_since(press_t) >= HOLD_2X_THRESHOLD
+                    && self.state.overlay == OverlayPage::Player
+                    && self.state.player.sheet == PlayerSheet::None
+                {
+                    self.stage_long_press_fired = true;
+                    self.state.player.hold_2x = true;
+                    self.state.player.hud_kind = PlayerHudKind::HoldSpeed;
+                    self.sync_player_hud_ui(cx);
+                } else {
+                    need_next = true;
+                }
             }
         }
         if let Some(until) = self.state.exit_toast_until {
@@ -696,7 +837,12 @@ impl App {
                         .last_player_tick
                         .map_or(80u32, |prev| ((ne.time - prev) * 1000.0).clamp(0.0, 250.0) as u32);
                     self.last_player_tick = Some(ne.time);
-                    let speed = SPEED_OPTIONS[self.state.player.speed_idx];
+                    let base_speed = SPEED_OPTIONS[self.state.player.speed_idx];
+                    let speed = if self.state.player.hold_2x {
+                        2.0
+                    } else {
+                        base_speed
+                    };
                     let delta = (step_ms as f32 * speed) as u32;
                     let dur = self.state.player.duration_ms.max(1_000);
                     self.state.player.playhead_ms = (self.state.player.playhead_ms + delta) % dur;
@@ -865,6 +1011,18 @@ impl App {
                 self.submit_cookie_import(cx, &raw);
             }
         }
+        if self.state.overlay == OverlayPage::Player
+            && self.state.player.sheet == PlayerSheet::Composer
+        {
+            let dm_in = self.ui.text_input(cx, ids!(dm_composer_input));
+            if dm_in.changed(actions).is_some() {
+                self.state.player.danmaku_draft = dm_in.text();
+            }
+            if dm_in.returned(actions).is_some() {
+                self.state.player.danmaku_draft = dm_in.text();
+                self.submit_danmaku(cx);
+            }
+        }
     }
 
     pub fn handle_ui_hits(&mut self, cx: &mut Cx, event: &Event) {
@@ -1011,6 +1169,266 @@ impl App {
     }
 
     fn handle_player_hits(&mut self, cx: &mut Cx, event: &Event) {
+        // Priority 1: L2 4-tab control center half-sheet.
+        if self.state.player.sheet == PlayerSheet::L2 {
+            if self.tapped(cx, event, ids!(l2_tab_playback)) {
+                self.state.player.l2_tab = PlayerL2Tab::Playback;
+                self.sync_player_l2_ui(cx);
+                self.ui.redraw(cx);
+            } else if self.tapped(cx, event, ids!(l2_tab_danmaku)) {
+                self.state.player.l2_tab = PlayerL2Tab::Danmaku;
+                self.sync_player_l2_ui(cx);
+                self.ui.redraw(cx);
+            } else if self.tapped(cx, event, ids!(l2_tab_quality)) {
+                self.state.player.l2_tab = PlayerL2Tab::Quality;
+                self.sync_player_l2_ui(cx);
+                self.ui.redraw(cx);
+            } else if self.tapped(cx, event, ids!(l2_tab_tools)) {
+                self.state.player.l2_tab = PlayerL2Tab::Tools;
+                self.sync_player_l2_ui(cx);
+                self.ui.redraw(cx);
+            } else if self.tapped(cx, event, ids!(l2_row_remember_speed)) {
+                self.state.player.remember_speed = !self.state.player.remember_speed;
+                self.sync_player_l2_ui(cx);
+                self.ui.redraw(cx);
+            } else if self.tapped(cx, event, ids!(l2_row_bg_audio)) {
+                self.state.player.bg_audio = !self.state.player.bg_audio;
+                self.sync_player_l2_ui(cx);
+                self.ui.redraw(cx);
+            } else if self.tapped(cx, event, ids!(l2_row_dm_enabled)) {
+                self.state.player.danmaku_enabled = !self.state.player.danmaku_enabled;
+                self.sync_player_tabs(cx);
+                self.sync_player_l2_ui(cx);
+                self.step_zig_danmaku(cx);
+                self.ui.redraw(cx);
+            } else if self.tapped(cx, event, ids!(l2_row_dm_mask)) {
+                self.state.player.anti_occlusion = !self.state.player.anti_occlusion;
+                self.sync_player_l2_ui(cx);
+                self.show_toast(
+                    cx,
+                    if self.state.player.anti_occlusion {
+                        "已开启 Zig 智能防人物遮挡"
+                    } else {
+                        "已关闭防人物遮挡"
+                    },
+                );
+            } else if self.tapped(cx, event, ids!(l2_row_audio_only)) {
+                self.toggle_audio_only(cx);
+                self.sync_player_l2_ui(cx);
+                self.ui.redraw(cx);
+            } else if self.tapped(cx, event, ids!(l2_row_mirrored)) {
+                self.state.player.mirrored = !self.state.player.mirrored;
+                self.sync_player_l2_ui(cx);
+                self.show_toast(
+                    cx,
+                    if self.state.player.mirrored {
+                        "已开启画面镜像"
+                    } else {
+                        "已关闭画面镜像"
+                    },
+                );
+            } else if self.tapped(cx, event, ids!(l2_row_wifi_only)) {
+                self.state.player.wifi_only = !self.state.player.wifi_only;
+                self.sync_player_l2_ui(cx);
+                self.ui.redraw(cx);
+            } else if self.tapped(cx, event, ids!(l2_copy_link_btn)) {
+                self.state.player.sheet = PlayerSheet::None;
+                self.sync_player_sheets_ui(cx);
+                self.show_toast(cx, "已复制视频链接");
+            } else {
+                for (i, id) in [
+                    ids!(l2_speed_0),
+                    ids!(l2_speed_1),
+                    ids!(l2_speed_2),
+                    ids!(l2_speed_3),
+                    ids!(l2_speed_4),
+                    ids!(l2_speed_5),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    if self.tapped(cx, event, id) {
+                        self.state.player.speed_idx = i;
+                        self.reconfigure_danmaku_viewport();
+                        self.sync_player_progress_ui(cx);
+                        self.sync_player_l2_ui(cx);
+                        self.ui.redraw(cx);
+                        return;
+                    }
+                }
+                for (i, id) in [ids!(l2_aspect_0), ids!(l2_aspect_1), ids!(l2_aspect_2)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    if self.tapped(cx, event, id) {
+                        self.state.player.aspect_idx = i;
+                        self.sync_player_l2_ui(cx);
+                        self.show_toast(cx, &format!("画面比例已切换为 {}", ASPECT_OPTIONS[i]));
+                        return;
+                    }
+                }
+                for (i, id) in [
+                    ids!(l2_timer_0),
+                    ids!(l2_timer_1),
+                    ids!(l2_timer_2),
+                    ids!(l2_timer_3),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    if self.tapped(cx, event, id) {
+                        self.state.player.sleep_timer_idx = i;
+                        self.sync_player_l2_ui(cx);
+                        self.show_toast(cx, &format!("定时关闭: {}", TIMER_OPTIONS[i]));
+                        return;
+                    }
+                }
+                for (i, id) in [
+                    ids!(l2_dm_op_0),
+                    ids!(l2_dm_op_1),
+                    ids!(l2_dm_op_2),
+                    ids!(l2_dm_op_3),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    if self.tapped(cx, event, id) {
+                        self.state.player.dm_opacity_idx = i;
+                        self.step_zig_danmaku(cx);
+                        self.sync_player_l2_ui(cx);
+                        self.ui.redraw(cx);
+                        return;
+                    }
+                }
+                for (i, id) in [ids!(l2_dm_area_0), ids!(l2_dm_area_1), ids!(l2_dm_area_2)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    if self.tapped(cx, event, id) {
+                        self.state.player.dm_area_idx = i;
+                        self.reconfigure_danmaku_viewport();
+                        self.step_zig_danmaku(cx);
+                        self.sync_player_l2_ui(cx);
+                        self.show_toast(cx, &format!("弹幕区域: {}", DM_AREA_OPTIONS[i]));
+                        return;
+                    }
+                }
+                for (i, id) in [ids!(l2_dm_font_0), ids!(l2_dm_font_1), ids!(l2_dm_font_2)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    if self.tapped(cx, event, id) {
+                        self.state.player.dm_font_idx = i;
+                        self.reconfigure_danmaku_viewport();
+                        self.step_zig_danmaku(cx);
+                        self.sync_player_l2_ui(cx);
+                        self.show_toast(cx, &format!("弹幕字号: {}", DM_FONT_OPTIONS[i]));
+                        return;
+                    }
+                }
+                for (i, id) in [
+                    ids!(l2_q_0),
+                    ids!(l2_q_1),
+                    ids!(l2_q_2),
+                    ids!(l2_q_3),
+                    ids!(l2_q_4),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    if self.tapped(cx, event, id) {
+                        self.state.player.quality_idx = i;
+                        self.sync_player_progress_ui(cx);
+                        self.sync_player_l2_ui(cx);
+                        self.show_toast(cx, &format!("清晰度已切换为 {}", QUALITY_OPTIONS[i]));
+                        return;
+                    }
+                }
+                for (i, id) in [ids!(l2_codec_0), ids!(l2_codec_1), ids!(l2_codec_2)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    if self.tapped(cx, event, id) {
+                        self.state.player.codec_idx = i;
+                        self.sync_player_l2_ui(cx);
+                        self.show_toast(cx, &format!("编码偏好: {}", CODEC_OPTIONS[i]));
+                        return;
+                    }
+                }
+                for (i, id) in [ids!(l2_sub_0), ids!(l2_sub_1), ids!(l2_sub_2)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    if self.tapped(cx, event, id) {
+                        self.state.player.subtitle_idx = i;
+                        self.sync_player_l2_ui(cx);
+                        self.show_toast(cx, &format!("字幕: {}", SUBTITLE_OPTIONS[i]));
+                        return;
+                    }
+                }
+                if self.tapped(cx, event, ids!(player_l2_backdrop))
+                    && !self.pointer_in_widget(cx, event, ids!(player_l2_sheet))
+                {
+                    self.state.player.sheet = PlayerSheet::None;
+                    self.sync_player_sheets_ui(cx);
+                    self.ui.redraw(cx);
+                }
+            }
+            return;
+        }
+
+        // Priority 2: Bottom Danmaku Composer.
+        if self.state.player.sheet == PlayerSheet::Composer {
+            if self.tapped(cx, event, ids!(dm_composer_send_btn)) {
+                self.state.player.danmaku_draft =
+                    self.ui.text_input(cx, ids!(dm_composer_input)).text();
+                self.submit_danmaku(cx);
+                return;
+            }
+            for (i, id) in [
+                ids!(dm_swatch_0),
+                ids!(dm_swatch_1),
+                ids!(dm_swatch_2),
+                ids!(dm_swatch_3),
+                ids!(dm_swatch_4),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                if self.tapped(cx, event, id) {
+                    self.state.player.dm_swatch_idx = i;
+                    self.sync_dm_composer_ui(cx);
+                    self.ui.redraw(cx);
+                    return;
+                }
+            }
+            if self.tapped(cx, event, ids!(dm_composer_backdrop))
+                && !self.pointer_in_widget(cx, event, ids!(dm_composer_sheet))
+            {
+                self.state.player.danmaku_draft =
+                    self.ui.text_input(cx, ids!(dm_composer_input)).text();
+                self.state.player.sheet = PlayerSheet::None;
+                self.sync_player_sheets_ui(cx);
+                self.ui.redraw(cx);
+            }
+            return;
+        }
+
+        // Priority 3: Nested replies sub-page back control.
+        if self.state.player.sheet == PlayerSheet::Replies
+            && self.tapped(cx, event, ids!(p_nested_back_btn))
+        {
+            self.state.player.sheet = PlayerSheet::None;
+            self.sync_player_sheets_ui(cx);
+            self.ui.redraw(cx);
+            return;
+        }
+
+        // Single-finger stage gestures (brightness / volume / seek preview / long-press 2.0x).
+        if self.state.player.sheet == PlayerSheet::None {
+            self.handle_player_stage_gesture(cx, event);
+        }
+
         if self.tapped(cx, event, ids!(player_back_btn)) {
             self.close_overlay(cx);
         } else if self.tapped(cx, event, ids!(player_play_btn)) {
@@ -1022,26 +1440,14 @@ impl App {
             }
             self.ui.redraw(cx);
         } else if self.tapped(cx, event, ids!(player_audio_btn)) {
-            self.state.player.audio_only = !self.state.player.audio_only;
-            let color = if self.state.player.audio_only {
-                palette::CYAN_SHEEN
-            } else {
-                palette::TEXT_PURE
-            };
-            let mut lbl = self.ui.label(cx, ids!(player_audio_label));
-            script_apply_eval!(cx, lbl, { draw_text +: { color: #(color) } });
-            self.show_toast(
-                cx,
-                if self.state.player.audio_only {
-                    "已切换为听视频模式"
-                } else {
-                    "已恢复画面播放"
-                },
-            );
+            self.toggle_audio_only(cx);
         } else if self.tapped(cx, event, ids!(player_more_btn)) {
-            self.show_toast(cx, "更多播控面板将于下一阶段接入");
+            self.state.player.sheet = PlayerSheet::L2;
+            self.sync_player_sheets_ui(cx);
+            self.ui.redraw(cx);
         } else if self.tapped(cx, event, ids!(player_speed_btn)) {
             self.state.player.speed_idx = (self.state.player.speed_idx + 1) % SPEED_OPTIONS.len();
+            self.reconfigure_danmaku_viewport();
             self.sync_player_progress_ui(cx);
             self.ui.redraw(cx);
         } else if self.tapped(cx, event, ids!(player_quality_btn)) {
@@ -1065,7 +1471,12 @@ impl App {
             self.step_zig_danmaku(cx);
             self.ui.redraw(cx);
         } else if self.tapped(cx, event, ids!(p_danmaku_send_btn)) {
-            self.show_toast(cx, "弹幕发送需登录账号");
+            self.state.player.sheet = PlayerSheet::Composer;
+            self.ui
+                .text_input(cx, ids!(dm_composer_input))
+                .set_text(cx, &self.state.player.danmaku_draft);
+            self.sync_player_sheets_ui(cx);
+            self.ui.redraw(cx);
         } else if self.tapped(cx, event, ids!(p_follow_btn)) {
             self.state.player.followed = !self.state.player.followed;
             self.sync_player_ui(cx);
@@ -1120,12 +1531,199 @@ impl App {
                     {
                         self.populate_player_from_card(cx, &card, true);
                         self.sync_player_ui(cx);
+                        self.sync_player_sheets_ui(cx);
                         self.ui.redraw(cx);
                     }
                     return;
                 }
             }
         }
+    }
+
+    fn toggle_audio_only(&mut self, cx: &mut Cx) {
+        self.state.player.audio_only = !self.state.player.audio_only;
+        let color = if self.state.player.audio_only {
+            palette::CYAN_SHEEN
+        } else {
+            palette::TEXT_PURE
+        };
+        let mut lbl = self.ui.label(cx, ids!(player_audio_label));
+        script_apply_eval!(cx, lbl, { draw_text +: { color: #(color) } });
+        self.show_toast(
+            cx,
+            if self.state.player.audio_only {
+                "已切换为听视频模式"
+            } else {
+                "已恢复画面播放"
+            },
+        );
+    }
+
+    fn pointer_in_widget(&self, cx: &Cx, event: &Event, path: &[LiveId]) -> bool {
+        let rect = self.ui.view(cx, path).area().rect(cx);
+        match event {
+            Event::TouchUpdate(te) => te
+                .touches
+                .first()
+                .is_some_and(|t| rect.contains(t.abs)),
+            Event::MouseUp(me) => rect.contains(me.abs),
+            Event::MouseDown(me) => rect.contains(me.abs),
+            _ => false,
+        }
+    }
+
+    fn submit_danmaku(&mut self, cx: &mut Cx) {
+        let text = self.state.player.danmaku_draft.trim().to_string();
+        if text.is_empty() {
+            self.show_toast(cx, "请输入弹幕内容");
+            return;
+        }
+        if self.state.auth.logged_in_name.is_none() {
+            // Preserve draft across login redirect (12A).
+            self.state.player.pending_dm_after_login = true;
+            self.return_overlay_after_login = OverlayPage::Player;
+            self.open_login(cx);
+            return;
+        }
+        let color_rgb = DM_SWATCH_HEX[self.state.player.dm_swatch_idx];
+        self.state.player.danmaku_lines.insert(
+            0,
+            DanmakuOverlayLine {
+                text,
+                x: 40.0,
+                y: f64::from(DANMAKU_TOP_MARGIN) + 8.0,
+                color_rgb,
+                alpha: 1.0,
+            },
+        );
+        self.state.player.danmaku_draft.clear();
+        self.state.player.pending_dm_after_login = false;
+        self.ui
+            .text_input(cx, ids!(dm_composer_input))
+            .set_text(cx, "");
+        self.state.player.sheet = PlayerSheet::None;
+        self.sync_player_sheets_ui(cx);
+        self.show_toast(cx, "弹幕已加入本地预览队列");
+    }
+
+    fn handle_player_stage_gesture(&mut self, cx: &mut Cx, event: &Event) {
+        let rect = self.ui.view(cx, ids!(player_stage)).area().rect(cx);
+        if rect.size.x < 40.0 || rect.size.y < 40.0 {
+            return;
+        }
+        match event {
+            Event::TouchUpdate(te) => {
+                if let Some(touch) = te.touches.first() {
+                    match touch.state {
+                        TouchState::Start => self.begin_stage_gesture(cx, touch.abs, rect),
+                        TouchState::Move => self.update_stage_gesture(cx, touch.abs, rect),
+                        TouchState::Stop => self.end_stage_gesture(cx),
+                        _ => {}
+                    }
+                }
+            }
+            Event::MouseDown(me) => self.begin_stage_gesture(cx, me.abs, rect),
+            Event::MouseMove(me) => self.update_stage_gesture(cx, me.abs, rect),
+            Event::MouseUp(_) => self.end_stage_gesture(cx),
+            _ => {}
+        }
+    }
+
+    fn begin_stage_gesture(&mut self, cx: &mut Cx, pos: Vec2d, rect: Rect) {
+        // Exclude top/bottom control bars & 24dp left/right safe edges.
+        let in_x = pos.x >= rect.pos.x + 24.0 && pos.x <= rect.pos.x + rect.size.x - 24.0;
+        let in_y = pos.y >= rect.pos.y + 40.0 && pos.y <= rect.pos.y + rect.size.y - 42.0;
+        if !in_x || !in_y {
+            self.stage_drag_start = None;
+            self.stage_press_time = None;
+            self.stage_drag_axis = DRAG_AXIS_NONE;
+            return;
+        }
+        self.stage_drag_start = Some(pos);
+        self.stage_drag_axis = DRAG_AXIS_NONE;
+        self.stage_press_time = Some(Instant::now());
+        self.stage_long_press_fired = false;
+        self.stage_hud_hide_at = None;
+        let rel_x = (pos.x - rect.pos.x) / rect.size.x.max(1.0);
+        self.stage_drag_origin_val = if rel_x <= 0.40 {
+            self.state.player.brightness_pct
+        } else if rel_x >= 0.60 {
+            self.state.player.volume_pct
+        } else {
+            self.state.player.playhead_ms as f32
+        };
+        self.anim_next_frame = cx.new_next_frame();
+    }
+
+    fn update_stage_gesture(&mut self, cx: &mut Cx, pos: Vec2d, rect: Rect) {
+        let Some(start) = self.stage_drag_start else {
+            return;
+        };
+        let dx = pos.x - start.x;
+        let dy = pos.y - start.y;
+        if self.stage_drag_axis == DRAG_AXIS_NONE && (dx.abs() > 10.0 || dy.abs() > 10.0) {
+            self.stage_press_time = None;
+            self.stage_drag_axis = if dx.abs() > dy.abs() * 1.25 {
+                DRAG_AXIS_HORIZ
+            } else {
+                DRAG_AXIS_VERT
+            };
+        }
+        if self.stage_drag_axis == DRAG_AXIS_NONE {
+            return;
+        }
+        if self.stage_drag_axis == DRAG_AXIS_VERT {
+            let rel_x = (start.x - rect.pos.x) / rect.size.x.max(1.0);
+            let delta_pct = (-dy / rect.size.y.max(1.0) * 120.0) as f32;
+            if rel_x <= 0.40 {
+                let next = (self.stage_drag_origin_val + delta_pct).clamp(0.0, 100.0);
+                self.state.player.brightness_pct = next;
+                self.state.player.hud_kind = PlayerHudKind::Brightness;
+                self.state.player.hud_label = format!("亮度 {}%", next.round() as u32);
+                self.state.player.hud_ratio = next / 100.0;
+                self.sync_player_hud_ui(cx);
+            } else if rel_x >= 0.60 {
+                let next = (self.stage_drag_origin_val + delta_pct).clamp(0.0, 100.0);
+                self.state.player.volume_pct = next;
+                self.state.player.hud_kind = PlayerHudKind::Volume;
+                self.state.player.hud_label = format!("音量 {}%", next.round() as u32);
+                self.state.player.hud_ratio = next / 100.0;
+                self.sync_player_hud_ui(cx);
+            }
+        } else {
+            let dur = self.state.player.duration_ms.max(1_000) as f32;
+            let delta_ms = (dx / rect.size.x.max(1.0) * 90_000.0) as f32;
+            let target_ms = (self.stage_drag_origin_val + delta_ms).clamp(0.0, dur) as u32;
+            let diff_s = ((target_ms as i64) - (self.stage_drag_origin_val as i64)) / 1000;
+            let sign = if diff_s >= 0 { "+" } else { "" };
+            self.state.player.playhead_ms = target_ms;
+            self.state.player.hud_kind = PlayerHudKind::Seek;
+            self.state.player.hud_label = format!(
+                "{} / {}   {sign}{diff_s}s",
+                format_duration(u64::from(target_ms / 1000)),
+                format_duration(u64::from(dur as u32 / 1000))
+            );
+            self.state.player.hud_ratio = (target_ms as f32 / dur).clamp(0.0, 1.0);
+            self.sync_player_progress_ui(cx);
+            self.sync_player_hud_ui(cx);
+        }
+        self.ui.redraw(cx);
+    }
+
+    fn end_stage_gesture(&mut self, cx: &mut Cx) {
+        if self.stage_long_press_fired || self.state.player.hold_2x {
+            self.state.player.hold_2x = false;
+            self.state.player.hud_kind = PlayerHudKind::None;
+            self.sync_player_hud_ui(cx);
+            self.ui.redraw(cx);
+        } else if self.stage_drag_axis != DRAG_AXIS_NONE {
+            self.stage_hud_hide_at = Some(Instant::now() + HUD_HIDE_DELAY);
+            self.anim_next_frame = cx.new_next_frame();
+        }
+        self.stage_drag_start = None;
+        self.stage_press_time = None;
+        self.stage_drag_axis = DRAG_AXIS_NONE;
+        self.stage_long_press_fired = false;
     }
 
     fn handle_search_hits(&mut self, cx: &mut Cx, event: &Event) {
@@ -1246,6 +1844,46 @@ impl App {
                     {
                         c.like_count = c.like_count.saturating_add(1);
                         self.ui.redraw(cx);
+                    } else if let Some(c) = self
+                        .state
+                        .player
+                        .nested_replies
+                        .iter_mut()
+                        .find(|c| c.rpid == rpid)
+                    {
+                        c.like_count = c.like_count.saturating_add(1);
+                        self.ui.redraw(cx);
+                    }
+                }
+                UiIntent::OpenNestedReplies(rpid) => {
+                    if let Some(root) = self
+                        .state
+                        .player
+                        .comments
+                        .iter()
+                        .find(|c| c.rpid == rpid)
+                        .cloned()
+                    {
+                        let aid = self.current_player_aid();
+                        self.state.player.nested_replies = if root.sub_replies.is_empty() {
+                            fallback_nested_replies(&root)
+                        } else {
+                            root.sub_replies.clone()
+                        };
+                        self.state.player.nested_loading = aid > 0;
+                        self.state.player.nested_root = Some(root);
+                        self.state.player.sheet = PlayerSheet::Replies;
+                        if aid > 0 {
+                            if let Some(bridge) = &self.bridge {
+                                bridge.send(CoreCommand::LoadNestedReplies {
+                                    aid,
+                                    root_rpid: rpid,
+                                    page: 1,
+                                });
+                            }
+                        }
+                        self.sync_player_sheets_ui(cx);
+                        self.ui.redraw(cx);
                     }
                 }
             }
@@ -1253,6 +1891,14 @@ impl App {
     }
 
     pub fn on_back_pressed(&mut self, cx: &mut Cx) -> bool {
+        // 0. Highest-priority local intercept inside Video Player (L2 / Composer / Replies).
+        if self.state.overlay == OverlayPage::Player && self.state.player.sheet != PlayerSheet::None
+        {
+            self.state.player.sheet = PlayerSheet::None;
+            self.sync_player_sheets_ui(cx);
+            self.ui.redraw(cx);
+            return true;
+        }
         // 1. Search / Login overlay
         if matches!(self.state.overlay, OverlayPage::Search | OverlayPage::Login) {
             self.close_overlay(cx);
@@ -1369,16 +2015,19 @@ impl App {
         }
     }
 
-    fn switch_comment_sort(&mut self, cx: &mut Cx, sort: CommentSortMode) {
-        self.state.player.comment_sort = sort;
-        let aid = self
-            .state
+    fn current_player_aid(&self) -> u64 {
+        self.state
             .player
             .detail
             .as_ref()
             .map(|d| d.aid)
             .or_else(|| self.state.player.active_card.as_ref().map(|c| c.aid))
-            .unwrap_or(0);
+            .unwrap_or(0)
+    }
+
+    fn switch_comment_sort(&mut self, cx: &mut Cx, sort: CommentSortMode) {
+        self.state.player.comment_sort = sort;
+        let aid = self.current_player_aid();
         self.request_comments(aid, sort);
         let hot_col = if sort == CommentSortMode::Hot {
             palette::CYAN_SHEEN
@@ -1448,6 +2097,7 @@ impl App {
     fn open_settings(&mut self, cx: &mut Cx) {
         self.state.overlay = OverlayPage::Settings;
         self.sync_settings_ui(cx);
+        self.set_root_receded(cx, true);
         let reduce = !self.state.settings.turnstile_3d;
         if let Some(mut ts) = self
             .ui
@@ -1465,6 +2115,9 @@ impl App {
         self.state.record_history(&card);
         self.populate_player_from_card(cx, &card, true);
         self.sync_player_ui(cx);
+        self.sync_player_sheets_ui(cx);
+        self.sync_player_hud_ui(cx);
+        self.set_root_receded(cx, true);
         let reduce = !self.state.settings.turnstile_3d;
         if let Some(mut ts) = self
             .ui
@@ -1485,6 +2138,11 @@ impl App {
         self.state.player.detail_loading = fetch_remote && !card.bvid.is_empty();
         self.state.player.error = None;
         self.state.player.active_tab = PlayerTab::Intro;
+        self.state.player.sheet = PlayerSheet::None;
+        self.state.player.hud_kind = PlayerHudKind::None;
+        self.state.player.hold_2x = false;
+        self.state.player.nested_root = None;
+        self.state.player.nested_replies.clear();
         self.state.player.selected_part = 0;
         self.state.player.liked = false;
         self.state.player.coined = false;
@@ -1534,11 +2192,26 @@ impl App {
 
     fn close_overlay(&mut self, cx: &mut Cx) {
         let prev = self.state.overlay;
+        if prev == OverlayPage::Login && self.return_overlay_after_login == OverlayPage::Player {
+            self.return_overlay_after_login = OverlayPage::None;
+            self.state.overlay = OverlayPage::Player;
+            if self.state.player.pending_dm_after_login {
+                self.state.player.sheet = PlayerSheet::Composer;
+                self.ui
+                    .text_input(cx, ids!(dm_composer_input))
+                    .set_text(cx, &self.state.player.danmaku_draft);
+                self.sync_player_sheets_ui(cx);
+            }
+            self.sync_navigation(cx);
+            self.ui.redraw(cx);
+            return;
+        }
         self.state.overlay = OverlayPage::None;
         self.snap_search_hairline_accent(cx, false);
         let reduce = !self.state.settings.turnstile_3d;
         match prev {
             OverlayPage::Settings => {
+                self.set_root_receded(cx, false);
                 if let Some(mut ts) = self
                     .ui
                     .widget(cx, ids!(settings_turnstile))
@@ -1549,6 +2222,10 @@ impl App {
                 }
             }
             OverlayPage::Player => {
+                self.state.player.sheet = PlayerSheet::None;
+                self.state.player.hud_kind = PlayerHudKind::None;
+                self.state.player.hold_2x = false;
+                self.set_root_receded(cx, false);
                 if let Some(mut ts) = self
                     .ui
                     .widget(cx, ids!(player_turnstile))
@@ -1603,6 +2280,8 @@ impl App {
         for id in [
             ids!(settings_safe_bottom),
             ids!(player_safe_bottom),
+            ids!(l2_safe_bottom),
+            ids!(dm_composer_safe_bottom),
             ids!(search_overlay_safe_bottom),
             ids!(login_safe_bottom),
         ] {
@@ -1627,7 +2306,7 @@ impl App {
     }
 
     fn apply_pivot_parallax(&mut self, cx: &mut Cx) {
-        let offset = 14.0 + self.pivot_parallax_offset;
+        let offset = 16.0 + self.pivot_parallax_offset;
         let mut track = self.ui.view(cx, ids!(pivot_header_track));
         script_apply_eval!(cx, track, {
             use mod.prelude.widgets.*
@@ -1917,39 +2596,29 @@ impl App {
         script_apply_eval!(cx, fill, { width: #(prog_w) });
 
         let placeholder = self.ui.view(cx, ids!(story_bg_placeholder));
-        let blur_ref = self.ui.image(cx, ids!(story_blur_bg));
-        let blur_scrim = self.ui.view(cx, ids!(story_blur_scrim));
         let main_ref = self.ui.image(cx, ids!(story_main_img));
+        let portrait_wrap = self.ui.view(cx, ids!(story_portrait_wrap));
         let portrait_ref = self.ui.image(cx, ids!(story_portrait_img));
         if let Some(tex) = self.state.covers.get(&card.cover_url).cloned() {
             placeholder.set_visible(cx, false);
             if tex.is_portrait {
                 main_ref.set_visible(cx, false);
-                blur_ref.set_visible(cx, false);
-                blur_scrim.set_visible(cx, false);
-                portrait_ref.set_visible(cx, true);
+                portrait_wrap.set_visible(cx, true);
                 if let Some(mut img) = portrait_ref.borrow_mut() {
                     img.set_texture(Some(tex.main), 0);
                 }
             } else {
-                portrait_ref.set_visible(cx, false);
+                // Pure OLED #x000000 background for landscape videos — zero stretching/blurring.
+                portrait_wrap.set_visible(cx, false);
                 main_ref.set_visible(cx, true);
                 if let Some(mut img) = main_ref.borrow_mut() {
-                    img.set_texture(Some(tex.main.clone()), 0);
-                }
-                let bg_tex = tex.blur.unwrap_or(tex.main);
-                blur_ref.set_visible(cx, true);
-                blur_scrim.set_visible(cx, true);
-                if let Some(mut img) = blur_ref.borrow_mut() {
-                    img.set_texture(Some(bg_tex), 0);
+                    img.set_texture(Some(tex.main), 0);
                 }
             }
         } else {
             placeholder.set_visible(cx, true);
-            blur_ref.set_visible(cx, false);
-            blur_scrim.set_visible(cx, false);
             main_ref.set_visible(cx, false);
-            portrait_ref.set_visible(cx, false);
+            portrait_wrap.set_visible(cx, false);
             if !card.cover_url.is_empty()
                 && !self.state.in_flight_covers.contains(&card.cover_url)
                 && !self.state.failed_covers.contains(&card.cover_url)
@@ -2269,28 +2938,51 @@ impl App {
         script_apply_eval!(cx, fill, { width: #(fill_w) });
     }
 
-    /// Steps real `lan_zig_ffi::DanmakuEngine` and positions 5 borderless overlay labels.
+    /// Steps real `lan_zig_ffi::DanmakuEngine` and positions 5 borderless outlined overlay labels.
     fn step_zig_danmaku(&mut self, cx: &mut Cx) {
         let slots = [
-            (ids!(dm_slot_0_wrap), ids!(dm_slot_0)),
-            (ids!(dm_slot_1_wrap), ids!(dm_slot_1)),
-            (ids!(dm_slot_2_wrap), ids!(dm_slot_2)),
-            (ids!(dm_slot_3_wrap), ids!(dm_slot_3)),
-            (ids!(dm_slot_4_wrap), ids!(dm_slot_4)),
+            (
+                ids!(dm_slot_0_wrap),
+                ids!(dm_slot_0_shadow),
+                ids!(dm_slot_0),
+            ),
+            (
+                ids!(dm_slot_1_wrap),
+                ids!(dm_slot_1_shadow),
+                ids!(dm_slot_1),
+            ),
+            (
+                ids!(dm_slot_2_wrap),
+                ids!(dm_slot_2_shadow),
+                ids!(dm_slot_2),
+            ),
+            (
+                ids!(dm_slot_3_wrap),
+                ids!(dm_slot_3_shadow),
+                ids!(dm_slot_3),
+            ),
+            (
+                ids!(dm_slot_4_wrap),
+                ids!(dm_slot_4_shadow),
+                ids!(dm_slot_4),
+            ),
         ];
         if !self.state.player.danmaku_enabled {
-            for (wrap_id, _) in slots {
+            for (wrap_id, _, _) in slots {
                 self.ui.view(cx, wrap_id).set_visible(cx, false);
             }
             return;
         }
 
+        let opacity = DM_OPACITY_OPTIONS[self.state.player.dm_opacity_idx];
+        let area_ratio = DM_AREA_RATIOS[self.state.player.dm_area_idx];
         let mut lines: Vec<DanmakuOverlayLine> = Vec::new();
         let min_y = f64::from(DANMAKU_TOP_MARGIN);
         let max_y = (self.state.player_stage_height
             - f64::from(DANMAKU_BOTTOM_MARGIN)
             - f64::from(DANMAKU_LINE_HEIGHT))
         .max(min_y);
+        let band_max_y = (min_y + (max_y - min_y) * f64::from(area_ratio.clamp(0.28, 1.0))).min(max_y);
         if let Some(engine) = &mut self.danmaku_engine {
             if let Ok(placements) = engine.step(self.state.player.playhead_ms) {
                 for p in placements.into_iter().take(5) {
@@ -2298,9 +2990,9 @@ impl App {
                     lines.push(DanmakuOverlayLine {
                         text: DEFAULT_DANMAKU_TEXTS[idx].to_string(),
                         x: (p.x as f64).clamp(8.0, (self.state.viewport_width - 120.0).max(20.0)),
-                        y: (p.y as f64).clamp(min_y, max_y),
+                        y: (p.y as f64).clamp(min_y, band_max_y),
                         color_rgb: p.color_rgb,
-                        alpha: p.alpha.max(0.75),
+                        alpha: (p.alpha.max(0.80) * opacity).clamp(0.2, 1.0),
                     });
                 }
             }
@@ -2310,26 +3002,29 @@ impl App {
             lines.push(DanmakuOverlayLine {
                 text: DEFAULT_DANMAKU_TEXTS[0].to_string(),
                 x: 24.0,
-                y: (min_y + 12.0).min(max_y),
+                y: (min_y + 12.0).min(band_max_y),
                 color_rgb: 0xFFFFFF,
-                alpha: 0.88,
+                alpha: (0.92 * opacity).clamp(0.2, 1.0),
             });
             lines.push(DanmakuOverlayLine {
                 text: DEFAULT_DANMAKU_TEXTS[2].to_string(),
                 x: 112.0,
-                y: (min_y + 48.0).min(max_y),
+                y: (min_y + 44.0).min(band_max_y),
                 color_rgb: 0x38BDF8,
-                alpha: 0.84,
+                alpha: (0.88 * opacity).clamp(0.2, 1.0),
             });
         }
 
         self.state.player.danmaku_lines = lines;
-        for (i, (wrap_id, lbl_id)) in slots.into_iter().enumerate() {
+        for (i, (wrap_id, shadow_id, lbl_id)) in slots.into_iter().enumerate() {
             if let Some(line) = self.state.player.danmaku_lines.get(i) {
                 let mut wrap = self.ui.view(cx, wrap_id);
                 wrap.set_visible(cx, true);
+                let mut shadow = self.ui.label(cx, shadow_id);
+                shadow.set_text(cx, &line.text);
                 let mut lbl = self.ui.label(cx, lbl_id);
                 lbl.set_text(cx, &line.text);
+                let shadow_col = hex_rgb_to_vec4(0x000000, (0.88 * line.alpha).clamp(0.2, 0.92));
                 let col = hex_rgb_to_vec4(line.color_rgb, line.alpha);
                 let x = line.x;
                 let y = line.y;
@@ -2337,12 +3032,273 @@ impl App {
                     use mod.prelude.widgets.*
                     margin: Inset { left: #(x) top: #(y) right: 0 bottom: 0 }
                 });
+                script_apply_eval!(cx, shadow, {
+                    draw_text +: { color: #(shadow_col) }
+                });
                 script_apply_eval!(cx, lbl, {
                     draw_text +: { color: #(col) }
                 });
             } else {
                 self.ui.view(cx, wrap_id).set_visible(cx, false);
             }
+        }
+    }
+
+    fn sync_player_sheets_ui(&mut self, cx: &mut Cx) {
+        let sheet = self.state.player.sheet;
+        self.ui
+            .view(cx, ids!(player_l2_layer))
+            .set_visible(cx, sheet == PlayerSheet::L2);
+        self.ui
+            .view(cx, ids!(player_dm_composer_layer))
+            .set_visible(cx, sheet == PlayerSheet::Composer);
+        self.ui
+            .view(cx, ids!(player_nested_replies))
+            .set_visible(cx, sheet == PlayerSheet::Replies);
+        match sheet {
+            PlayerSheet::L2 => self.sync_player_l2_ui(cx),
+            PlayerSheet::Composer => self.sync_dm_composer_ui(cx),
+            PlayerSheet::Replies => self.sync_nested_replies_ui(cx),
+            PlayerSheet::None => {}
+        }
+    }
+
+    fn sync_player_l2_ui(&mut self, cx: &mut Cx) {
+        let tab = self.state.player.l2_tab;
+        self.ui
+            .view(cx, ids!(l2_pane_playback))
+            .set_visible(cx, tab == PlayerL2Tab::Playback);
+        self.ui
+            .view(cx, ids!(l2_pane_danmaku))
+            .set_visible(cx, tab == PlayerL2Tab::Danmaku);
+        self.ui
+            .view(cx, ids!(l2_pane_quality))
+            .set_visible(cx, tab == PlayerL2Tab::Quality);
+        self.ui
+            .view(cx, ids!(l2_pane_tools))
+            .set_visible(cx, tab == PlayerL2Tab::Tools);
+
+        for (t, lbl_id, bar_id) in [
+            (
+                PlayerL2Tab::Playback,
+                ids!(l2_tab_playback_label),
+                ids!(l2_tab_playback_bar),
+            ),
+            (
+                PlayerL2Tab::Danmaku,
+                ids!(l2_tab_danmaku_label),
+                ids!(l2_tab_danmaku_bar),
+            ),
+            (
+                PlayerL2Tab::Quality,
+                ids!(l2_tab_quality_label),
+                ids!(l2_tab_quality_bar),
+            ),
+            (
+                PlayerL2Tab::Tools,
+                ids!(l2_tab_tools_label),
+                ids!(l2_tab_tools_bar),
+            ),
+        ] {
+            let on = tab == t;
+            let tc = if on {
+                palette::TEXT_PURE
+            } else {
+                palette::TEXT_SUBTLE
+            };
+            let bc = if on {
+                palette::CYAN
+            } else {
+                palette::TRANSPARENT
+            };
+            let mut l = self.ui.label(cx, lbl_id);
+            script_apply_eval!(cx, l, { draw_text +: { color: #(tc) } });
+            let mut b = self.ui.view(cx, bar_id);
+            script_apply_eval!(cx, b, { draw_bg +: { color: #(bc) } });
+        }
+
+        // Highlight active option labels across all 4 tabs.
+        let p = &self.state.player;
+        self.set_option_group_highlight(
+            cx,
+            &[
+                ids!(l2_speed_0_lbl),
+                ids!(l2_speed_1_lbl),
+                ids!(l2_speed_2_lbl),
+                ids!(l2_speed_3_lbl),
+                ids!(l2_speed_4_lbl),
+                ids!(l2_speed_5_lbl),
+            ],
+            p.speed_idx,
+        );
+        self.set_option_group_highlight(
+            cx,
+            &[
+                ids!(l2_aspect_0_lbl),
+                ids!(l2_aspect_1_lbl),
+                ids!(l2_aspect_2_lbl),
+            ],
+            p.aspect_idx,
+        );
+        self.set_option_group_highlight(
+            cx,
+            &[
+                ids!(l2_timer_0_lbl),
+                ids!(l2_timer_1_lbl),
+                ids!(l2_timer_2_lbl),
+                ids!(l2_timer_3_lbl),
+            ],
+            p.sleep_timer_idx,
+        );
+        self.set_option_group_highlight(
+            cx,
+            &[
+                ids!(l2_dm_op_0_lbl),
+                ids!(l2_dm_op_1_lbl),
+                ids!(l2_dm_op_2_lbl),
+                ids!(l2_dm_op_3_lbl),
+            ],
+            p.dm_opacity_idx,
+        );
+        self.set_option_group_highlight(
+            cx,
+            &[
+                ids!(l2_dm_area_0_lbl),
+                ids!(l2_dm_area_1_lbl),
+                ids!(l2_dm_area_2_lbl),
+            ],
+            p.dm_area_idx,
+        );
+        self.set_option_group_highlight(
+            cx,
+            &[
+                ids!(l2_dm_font_0_lbl),
+                ids!(l2_dm_font_1_lbl),
+                ids!(l2_dm_font_2_lbl),
+            ],
+            p.dm_font_idx,
+        );
+        self.set_option_group_highlight(
+            cx,
+            &[
+                ids!(l2_q_0_lbl),
+                ids!(l2_q_1_lbl),
+                ids!(l2_q_2_lbl),
+                ids!(l2_q_3_lbl),
+                ids!(l2_q_4_lbl),
+            ],
+            p.quality_idx,
+        );
+        self.set_option_group_highlight(
+            cx,
+            &[
+                ids!(l2_codec_0_lbl),
+                ids!(l2_codec_1_lbl),
+                ids!(l2_codec_2_lbl),
+            ],
+            p.codec_idx,
+        );
+        self.set_option_group_highlight(
+            cx,
+            &[ids!(l2_sub_0_lbl), ids!(l2_sub_1_lbl), ids!(l2_sub_2_lbl)],
+            p.subtitle_idx,
+        );
+
+        let rem = self.ui.view(cx, ids!(l2_toggle_remember_speed));
+        set_wp_toggle_visual(cx, rem, p.remember_speed);
+        let bg = self.ui.view(cx, ids!(l2_toggle_bg_audio));
+        set_wp_toggle_visual(cx, bg, p.bg_audio);
+        let dm = self.ui.view(cx, ids!(l2_toggle_dm_enabled));
+        set_wp_toggle_visual(cx, dm, p.danmaku_enabled);
+        let mask = self.ui.view(cx, ids!(l2_toggle_dm_mask));
+        set_wp_toggle_visual(cx, mask, p.anti_occlusion);
+        let aud = self.ui.view(cx, ids!(l2_toggle_audio_only));
+        set_wp_toggle_visual(cx, aud, p.audio_only);
+        let mir = self.ui.view(cx, ids!(l2_toggle_mirrored));
+        set_wp_toggle_visual(cx, mir, p.mirrored);
+        let wifi = self.ui.view(cx, ids!(l2_toggle_wifi_only));
+        set_wp_toggle_visual(cx, wifi, p.wifi_only);
+    }
+
+    fn set_option_group_highlight(&self, cx: &mut Cx, ids: &[&[LiveId]], active: usize) {
+        for (i, id) in ids.iter().enumerate() {
+            let col = if i == active {
+                palette::CYAN
+            } else {
+                palette::TEXT_SECONDARY
+            };
+            let mut lbl = self.ui.label(cx, id);
+            script_apply_eval!(cx, lbl, { draw_text +: { color: #(col) } });
+        }
+    }
+
+    fn sync_nested_replies_ui(&mut self, cx: &mut Cx) {
+        if let Some(root) = &self.state.player.nested_root {
+            let count = root
+                .reply_count
+                .max(self.state.player.nested_replies.len() as u64);
+            self.ui
+                .label(cx, ids!(p_nested_title))
+                .set_text(cx, &format!("回复详情  {count} 条"));
+            self.ui
+                .label(cx, ids!(p_nested_root_author))
+                .set_text(cx, &strip_middle_dots(&root.uname));
+            self.ui
+                .label(cx, ids!(p_nested_root_body))
+                .set_text(cx, &strip_middle_dots(&root.message));
+        }
+    }
+
+    fn sync_dm_composer_ui(&mut self, cx: &mut Cx) {
+        let sel = self.state.player.dm_swatch_idx;
+        for (i, id) in [
+            ids!(dm_swatch_0_ring),
+            ids!(dm_swatch_1_ring),
+            ids!(dm_swatch_2_ring),
+            ids!(dm_swatch_3_ring),
+            ids!(dm_swatch_4_ring),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let border = if i == sel {
+                palette::CYAN
+            } else {
+                palette::HAIRLINE
+            };
+            let size = if i == sel { 2.0 } else { 1.0 };
+            let mut ring = self.ui.view(cx, id);
+            script_apply_eval!(cx, ring, {
+                draw_bg +: { border_color: #(border) border_size: #(size) }
+            });
+        }
+        let hint = if self.state.auth.logged_in_name.is_some() {
+            "点击发送将立即加入当前弹幕轨道"
+        } else {
+            "游客模式下发送将保存草稿并引导登录"
+        };
+        self.ui.label(cx, ids!(dm_composer_hint)).set_text(cx, hint);
+    }
+
+    fn sync_player_hud_ui(&mut self, cx: &mut Cx) {
+        let kind = self.state.player.hud_kind;
+        self.ui
+            .view(cx, ids!(player_hold_pill_wrap))
+            .set_visible(cx, kind == PlayerHudKind::HoldSpeed);
+        let show_box = matches!(
+            kind,
+            PlayerHudKind::Brightness | PlayerHudKind::Volume | PlayerHudKind::Seek
+        );
+        self.ui
+            .view(cx, ids!(player_gesture_hud_wrap))
+            .set_visible(cx, show_box);
+        if show_box {
+            self.ui
+                .label(cx, ids!(player_hud_label))
+                .set_text(cx, &self.state.player.hud_label);
+            let fill_w = (136.0 * self.state.player.hud_ratio.clamp(0.0, 1.0) as f64).max(2.0);
+            let mut fill = self.ui.view(cx, ids!(player_hud_fill));
+            script_apply_eval!(cx, fill, { width: #(fill_w) });
         }
     }
 
@@ -2364,7 +3320,7 @@ impl App {
             if let Some(w) = self.state.search.hot_words.get(i) {
                 self.ui
                     .label(cx, id)
-                    .set_text(cx, &truncate_display_width(&strip_middle_dots(&w.show_name), 13));
+                    .set_text(cx, &truncate_display_width(&strip_middle_dots(&w.show_name), 38));
             }
         }
     }
@@ -2394,6 +3350,15 @@ impl App {
     }
 
     fn sync_login_ui(&mut self, cx: &mut Cx) {
+        let show_dm_note = self.state.player.pending_dm_after_login;
+        self.ui
+            .view(cx, ids!(login_intent_note_wrap))
+            .set_visible(cx, show_dm_note);
+        if show_dm_note {
+            self.ui
+                .label(cx, ids!(login_intent_note))
+                .set_text(cx, "登录后将继续发送已编辑弹幕");
+        }
         self.ui
             .label(cx, ids!(login_qr_status))
             .set_text(cx, &self.state.auth.qr_status_text);

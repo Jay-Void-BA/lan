@@ -49,7 +49,7 @@ script_mod! {
                 let w_pt = self.draw_list.view_transform * vec4(wx wy z 1.0)
                 let clip_hinge = self.draw_pass.camera_projection * (self.draw_pass.camera_view * w_hinge)
                 let clip_pt = self.draw_pass.camera_projection * (self.draw_pass.camera_view * w_pt)
-                let w_persp = max(1.0 - (local_x * sa) / 900.0 0.25)
+                let w_persp = max(1.0 + (local_x * sa) / 950.0 0.35)
                 let delta = clip_pt.xy - clip_hinge.xy
                 return vec4(clip_hinge.xy * w_persp + delta clip_pt.z * w_persp w_persp)
             }
@@ -114,10 +114,28 @@ impl TurnstileView {
         self.forced_angle_deg = Some(deg);
         self.angle_rad = deg.to_radians();
         self.target_angle_rad = self.angle_rad;
-        self.tx = 12.0;
-        self.target_tx = 12.0;
+        self.tx = 6.0;
+        self.target_tx = 6.0;
         self.alpha = 1.0;
         self.target_alpha = 1.0;
+        self.pivot_x = 0.0;
+        self.animating = false;
+        self.last_time = None;
+        self.view.set_visible(cx, true);
+        self.view.set_optimize(cx, ViewOptimize::Texture);
+        self.apply_uniforms(cx);
+        self.view.redraw(cx);
+    }
+
+    /// Subtle background recede for paired dual-layer Turnstile (e.g., main shell behind Settings/Player).
+    pub fn set_background_recede(&mut self, cx: &mut Cx, deg: f32, alpha: f32) {
+        self.forced_angle_deg = Some(deg);
+        self.angle_rad = deg.to_radians();
+        self.target_angle_rad = self.angle_rad;
+        self.tx = 0.0;
+        self.target_tx = 0.0;
+        self.alpha = alpha.clamp(0.0, 1.0);
+        self.target_alpha = self.alpha;
         self.pivot_x = 0.0;
         self.animating = false;
         self.last_time = None;

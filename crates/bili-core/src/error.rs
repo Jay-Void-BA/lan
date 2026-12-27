@@ -33,4 +33,15 @@ pub enum CoreError {
 
     #[error("Loopback proxy error: {0}")]
     Proxy(String),
+
+    #[error("Playback error: {0}")]
+    Playback(String),
+
+    #[error("QR encode error: {0}")]
+    QrEncode(String),
+
+    #[error("Danmaku error: {0}")]
+    Danmaku(String),
 }
+
+pub type BiliError = CoreError;

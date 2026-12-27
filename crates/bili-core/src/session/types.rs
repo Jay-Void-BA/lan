@@ -114,6 +114,15 @@ impl AccountCookieSession {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountSummary {
+    pub mid: u64,
+    pub uname: String,
+    pub is_active: bool,
+    pub is_tv: bool,
+    pub purposes: Vec<AccountPurpose>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionVault {
     pub accounts: BTreeMap<String, AccountCookieSession>,

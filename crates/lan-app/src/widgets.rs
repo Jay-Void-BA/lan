@@ -13,7 +13,6 @@ use makepad_widgets::*;
 use crate::state::{
     strip_middle_dots, truncate_display_width, wrap_two_lines_cjk, AppState, OverlayPage, UiIntent,
 };
-use crate::theme::palette;
 
 script_mod! {
     use mod.prelude.widgets.*
@@ -132,7 +131,7 @@ script_mod! {
         draw_bg +: {
             pixel: fn() {
                 let t = clamp(self.pos.y 0.0 1.0)
-                let a = clamp(t * (0.20 + 0.72 * t) 0.0 0.88)
+                let a = clamp(t * (0.24 + 0.72 * t) 0.0 0.90)
                 return vec4(0.0 0.0 0.0 a)
             }
         }
@@ -194,53 +193,62 @@ script_mod! {
         }
     }
 
-    // Authentic Windows Phone razor rectangular toggle switch (44x20dp, 2dp chamfer).
-    mod.widgets.WpToggle = RoundedView {
+    // Authentic Windows Phone razor rectangular toggle switch (44x20dp, 1.5dp micro-chamfer).
+    mod.widgets.WpToggle = View {
         width: 44
         height: 20
-        flow: Overlay
         show_bg: true
         new_batch: true
-        draw_bg.color: #x00000000
-        draw_bg.border_color: #x1BA1E2
-        draw_bg.border_size: 1.5
-        draw_bg.border_radius: 2.0
+        draw_bg +: {
+            is_on: uniform(1.0)
+            pixel: fn() {
+                let p = self.pos * self.rect_size
+                let half = self.rect_size * 0.5
+                let r = vec2(1.5 1.5)
+                let q = abs(p - half) - (half - r)
+                let d_out = length(max(q vec2(0.0 0.0))) + min(max(q.x q.y) 0.0) - 1.5
+                let a_out = clamp(0.5 - d_out 0.0 1.0)
+                let a_hole = clamp(-d_out - 1.0 0.0 1.0)
+                let border_mask = clamp(a_out - a_hole 0.0 1.0)
 
-        track_pad := View {
-            width: Fill
-            height: Fill
-            padding: Inset { left: 2.5 right: 2.5 top: 2.5 bottom: 2.5 }
+                let on = clamp(self.is_on 0.0 1.0)
+                let br = 0.722 + (0.106 - 0.722) * on
+                let bg = 0.745 + (0.631 - 0.745) * on
+                let bb = 0.784 + (0.886 - 0.784) * on
 
-            toggle_track := SolidView {
-                width: Fill
-                height: Fill
-                show_bg: true
-                draw_bg.color: #x1BA1E2
-            }
-        }
+                // Sharp 0px inner cyan fill inset 3.0dp when ON.
+                let ix1 = self.rect_size.x - 3.0
+                let iy1 = self.rect_size.y - 3.0
+                let dx_in = min(p.x - 3.0 ix1 - p.x)
+                let dy_in = min(p.y - 3.0 iy1 - p.y)
+                let fx = clamp(dx_in + 0.5 0.0 1.0)
+                let fy = clamp(dy_in + 0.5 0.0 1.0)
+                let fill_mask = fx * fy * on
 
-        thumb_row := View {
-            width: Fill
-            height: Fill
-            flow: Right
-            align: Align { x: 0.0 y: 0.5 }
+                // Crisp 10x20 pure #xFFFFFF rectangular thumb flush left (OFF) or right (ON).
+                let tx0 = (self.rect_size.x - 10.0) * on
+                let tx1 = tx0 + 10.0
+                let dx_t = min(p.x - tx0 tx1 - p.x)
+                let dy_t = min(p.y self.rect_size.y - p.y)
+                let thumb_mask = clamp(dx_t + 0.5 0.0 1.0) * clamp(dy_t + 0.5 0.0 1.0)
 
-            thumb_left_spacer := View {
-                width: Fill
-                height: 1
-            }
+                let r1 = 0.106 * fill_mask
+                let g1 = 0.631 * fill_mask
+                let b1 = 0.886 * fill_mask
+                let a1 = fill_mask
 
-            toggle_thumb := SolidView {
-                width: 10
-                height: 20
-                show_bg: true
-                draw_bg.color: #xFFFFFF
-            }
+                let ib = 1.0 - border_mask
+                let r2 = br * border_mask + r1 * ib
+                let g2 = bg * border_mask + g1 * ib
+                let b2 = bb * border_mask + b1 * ib
+                let a2 = border_mask + a1 * ib
 
-            thumb_right_spacer := View {
-                width: Fill
-                height: 1
-                visible: false
+                let it = 1.0 - thumb_mask
+                let r3 = thumb_mask + r2 * it
+                let g3 = thumb_mask + g2 * it
+                let b3 = thumb_mask + b2 * it
+                let a3 = thumb_mask + a2 * it
+                return vec4(r3 g3 b3 a3)
             }
         }
     }
@@ -300,7 +308,7 @@ script_mod! {
                     visible: false
                 }
 
-                // Borderless bottom gradient scrim (height 52dp for crisp legibility over bright covers).
+                // Borderless bottom gradient scrim (height 54dp for crisp legibility over bright covers).
                 scrim_align := View {
                     width: Fill
                     height: Fill
@@ -309,7 +317,7 @@ script_mod! {
 
                     cover_scrim := mod.widgets.CoverScrim {
                         width: Fill
-                        height: 52
+                        height: 54
                     }
                 }
 
@@ -388,17 +396,27 @@ script_mod! {
 
             title_wrap := View {
                 width: Fill
-                height: 38
+                height: Fit
                 flow: Down
-                clip_y: true
                 margin: Inset { top: 6 left: 0 right: 0 bottom: 0 }
 
-                title_label := Label {
+                title_line_1 := Label {
                     width: Fill
-                    height: Fit
+                    height: 18
                     draw_text +: {
                         color: #xF3F5F8
-                        text_style: mod.themes.lan_font_regular { font_size: 13.0 line_spacing: 1.26 }
+                        text_style: mod.themes.lan_font_regular { font_size: 13.0 line_spacing: 1.1 }
+                    }
+                    text: ""
+                }
+
+                title_line_2 := Label {
+                    width: Fill
+                    height: 18
+                    margin: Inset { top: 2 left: 0 right: 0 bottom: 0 }
+                    draw_text +: {
+                        color: #xF3F5F8
+                        text_style: mod.themes.lan_font_regular { font_size: 13.0 line_spacing: 1.1 }
                     }
                     text: ""
                 }
@@ -407,7 +425,7 @@ script_mod! {
             up_label := Label {
                 width: Fill
                 height: Fit
-                margin: Inset { top: 3 left: 0 right: 0 bottom: 0 }
+                margin: Inset { top: 4 left: 0 right: 0 bottom: 0 }
                 draw_text +: {
                     color: #x7A808A
                     text_style: mod.themes.lan_font_regular { font_size: 11.5 line_spacing: 1.18 }
@@ -449,7 +467,7 @@ script_mod! {
         width: Fill
         height: Fit
         flow: Right
-        padding: Inset { left: 12 right: 12 top: 0 bottom: 18 }
+        padding: Inset { left: 12 right: 12 top: 0 bottom: 16 }
         spacing: 8
 
         left_card := mod.widgets.VideoCard {}
@@ -460,7 +478,7 @@ script_mod! {
         width: Fill
         height: Fit
         flow: Right
-        padding: Inset { left: 12 right: 12 top: 0 bottom: 18 }
+        padding: Inset { left: 12 right: 12 top: 0 bottom: 16 }
         spacing: 8
 
         sk_left := mod.widgets.VideoSkeletonCard {}
@@ -764,6 +782,32 @@ script_mod! {
                     }
                     text: ""
                 }
+
+                c_reply_wrap := View {
+                    width: Fit
+                    height: Fit
+                    visible: false
+                    padding: Inset { left: 0 right: 0 top: 2 bottom: 0 }
+
+                    c_reply_btn := SolidView {
+                        width: Fit
+                        height: Fit
+                        padding: Inset { left: 0 right: 8 top: 2 bottom: 2 }
+                        show_bg: true
+                        new_batch: true
+                        draw_bg.color: #x00000000
+
+                        c_reply_label := Label {
+                            width: Fit
+                            height: Fit
+                            draw_text +: {
+                                color: #x1BA1E2
+                                text_style: mod.themes.lan_font_regular { font_size: 12.0 }
+                            }
+                            text: ""
+                        }
+                    }
+                }
             }
         }
 
@@ -790,32 +834,33 @@ script_mod! {
             FooterSpacer := View { width: Fill height: 40 }
         }
     }
+
+    mod.widgets.NestedReplyListBase = #(NestedReplyList::register_widget(vm))
+    mod.widgets.NestedReplyList = set_type_default() do mod.widgets.NestedReplyListBase {
+        width: Fill
+        height: Fill
+        flow: Overlay
+
+        portal_list := PortalList {
+            width: Fill
+            height: Fill
+            flow: Down
+
+            CommentRow := mod.widgets.CommentRow {}
+            FooterSpacer := View { width: Fill height: 40 }
+        }
+    }
 }
 
-pub fn set_wp_toggle_visual(cx: &mut Cx, mut toggle: ViewRef, is_on: bool) {
-    let border = if is_on {
-        palette::CYAN
-    } else {
-        palette::SWITCH_BORDER_IDLE
-    };
-    let track = if is_on {
-        palette::CYAN
-    } else {
-        palette::TRANSPARENT
-    };
-    script_apply_eval!(cx, toggle, {
-        draw_bg +: { border_color: #(border) }
-    });
-    let mut inner = toggle.view(cx, ids!(toggle_track));
-    script_apply_eval!(cx, inner, {
-        draw_bg +: { color: #(track) }
-    });
-    toggle
-        .view(cx, ids!(thumb_left_spacer))
-        .set_visible(cx, is_on);
-    toggle
-        .view(cx, ids!(thumb_right_spacer))
-        .set_visible(cx, !is_on);
+pub fn set_wp_toggle_visual(cx: &mut Cx, toggle: ViewRef, is_on: bool) {
+    let v = if is_on { 1.0f32 } else { 0.0f32 };
+    if let Some(mut inner) = toggle.borrow_mut() {
+        inner
+            .draw_bg
+            .draw_vars
+            .set_uniform(cx, id!(is_on), &[v]);
+        inner.redraw(cx);
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -867,15 +912,21 @@ impl FeedList {
         }
 
         let units_per_line = if state.viewport_width <= 370.0 {
-            18
-        } else {
             20
+        } else {
+            22
         };
         let clean_title = strip_middle_dots(&card.title);
         let display_title = wrap_two_lines_cjk(&clean_title, units_per_line);
+        let mut lines = display_title.split('\n');
+        let line1 = lines.next().unwrap_or("");
+        let line2 = lines.next().unwrap_or("");
         content
-            .label(cx, ids!(title_label))
-            .set_text(cx, &display_title);
+            .label(cx, ids!(title_line_1))
+            .set_text(cx, line1);
+        content
+            .label(cx, ids!(title_line_2))
+            .set_text(cx, line2);
 
         let clean_up = strip_middle_dots(&card.up_name);
         let up_text = truncate_display_width(&clean_up, 18);
@@ -1331,9 +1382,118 @@ pub struct CommentList {
     view: View,
     #[rust]
     like_areas: Vec<(Area, u64)>,
+    #[rust]
+    reply_areas: Vec<(Area, u64)>,
 }
 
 impl Widget for CommentList {
+    fn handle_event(&mut self, cx: &mut Cx, event: &Event, scope: &mut Scope) {
+        if self.view.visible() {
+            for (area, rpid) in &self.like_areas {
+                if *area != Area::Empty {
+                    if let Hit::FingerUp(fe) = event.hits(cx, *area) {
+                        if fe.is_over && fe.was_tap() {
+                            if let Some(state) = scope.data.get_mut::<AppState>() {
+                                state
+                                    .pending_intents
+                                    .push(UiIntent::ToggleLikeComment(*rpid));
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+            for (area, rpid) in &self.reply_areas {
+                if *area != Area::Empty {
+                    if let Hit::FingerUp(fe) = event.hits(cx, *area) {
+                        if fe.is_over && fe.was_tap() {
+                            if let Some(state) = scope.data.get_mut::<AppState>() {
+                                state
+                                    .pending_intents
+                                    .push(UiIntent::OpenNestedReplies(*rpid));
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        self.view.handle_event(cx, event, scope);
+    }
+
+    fn draw_walk(&mut self, cx: &mut Cx2d, scope: &mut Scope, walk: Walk) -> DrawStep {
+        if !self.view.visible() {
+            return DrawStep::done();
+        }
+        let Some(state) = scope.data.get::<AppState>() else {
+            return self.view.draw_walk(cx, scope, walk);
+        };
+
+        let comments: Vec<CommentItem> = state.player.comments.clone();
+        let total = comments.len() + 1;
+        self.like_areas.clear();
+        self.reply_areas.clear();
+
+        while let Some(step) = self.view.draw_walk(cx, &mut Scope::empty(), walk).step() {
+            if let Some(mut list) = step.as_portal_list().borrow_mut() {
+                list.set_item_range(cx, 0, total);
+                while let Some(item_id) = list.next_visible_item(cx) {
+                    if let Some(comment) = comments.get(item_id) {
+                        let row = list.item(cx, item_id, id!(CommentRow));
+                        let initial = comment
+                            .uname
+                            .chars()
+                            .next()
+                            .map(|c| c.to_string())
+                            .unwrap_or_else(|| "友".to_string());
+                        row.label(cx, ids!(c_initial)).set_text(cx, &initial);
+                        row.label(cx, ids!(c_author))
+                            .set_text(cx, &strip_middle_dots(&comment.uname));
+                        row.label(cx, ids!(c_body))
+                            .set_text(cx, &strip_middle_dots(&comment.message));
+                        let likes = format!("赞 {}", format_count_cn(comment.like_count));
+                        row.label(cx, ids!(c_like_label)).set_text(cx, &likes);
+
+                        let reply_count = comment.reply_count.max(comment.sub_replies.len() as u64);
+                        let reply_wrap = row.view(cx, ids!(c_reply_wrap));
+                        let reply_btn = row.view(cx, ids!(c_reply_btn));
+                        if reply_count > 0 {
+                            reply_wrap.set_visible(cx, true);
+                            let txt = format!("查看 {reply_count} 条回复 ›");
+                            row.label(cx, ids!(c_reply_label)).set_text(cx, &txt);
+                        } else {
+                            reply_wrap.set_visible(cx, false);
+                        }
+
+                        let like_btn = row.view(cx, ids!(c_like_btn));
+                        row.draw_all_unscoped(cx);
+                        self.like_areas.push((like_btn.area(), comment.rpid));
+                        if reply_count > 0 {
+                            self.reply_areas.push((reply_btn.area(), comment.rpid));
+                        }
+                    } else {
+                        let footer = list.item(cx, item_id, id!(FooterSpacer));
+                        footer.draw_all_unscoped(cx);
+                    }
+                }
+            }
+        }
+
+        DrawStep::done()
+    }
+}
+
+#[derive(Script, ScriptHook, Widget)]
+pub struct NestedReplyList {
+    #[source]
+    source: ScriptObjectRef,
+    #[deref]
+    view: View,
+    #[rust]
+    like_areas: Vec<(Area, u64)>,
+}
+
+impl Widget for NestedReplyList {
     fn handle_event(&mut self, cx: &mut Cx, event: &Event, scope: &mut Scope) {
         if self.view.visible() {
             for (area, rpid) in &self.like_areas {
@@ -1362,15 +1522,15 @@ impl Widget for CommentList {
             return self.view.draw_walk(cx, scope, walk);
         };
 
-        let comments: Vec<CommentItem> = state.player.comments.clone();
-        let total = comments.len() + 1;
+        let replies: Vec<CommentItem> = state.player.nested_replies.clone();
+        let total = replies.len() + 1;
         self.like_areas.clear();
 
         while let Some(step) = self.view.draw_walk(cx, &mut Scope::empty(), walk).step() {
             if let Some(mut list) = step.as_portal_list().borrow_mut() {
                 list.set_item_range(cx, 0, total);
                 while let Some(item_id) = list.next_visible_item(cx) {
-                    if let Some(comment) = comments.get(item_id) {
+                    if let Some(comment) = replies.get(item_id) {
                         let row = list.item(cx, item_id, id!(CommentRow));
                         let initial = comment
                             .uname
@@ -1385,6 +1545,7 @@ impl Widget for CommentList {
                             .set_text(cx, &strip_middle_dots(&comment.message));
                         let likes = format!("赞 {}", format_count_cn(comment.like_count));
                         row.label(cx, ids!(c_like_label)).set_text(cx, &likes);
+                        row.view(cx, ids!(c_reply_wrap)).set_visible(cx, false);
 
                         let like_btn = row.view(cx, ids!(c_like_btn));
                         row.draw_all_unscoped(cx);

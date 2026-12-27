@@ -19,8 +19,18 @@ pub const CHANNELS: [DiscoverChannel; 4] = [
 ];
 
 pub const MAX_COVER_CACHE_ENTRIES: usize = 120;
-pub const SPEED_OPTIONS: [f32; 5] = [0.75, 1.0, 1.25, 1.5, 2.0];
-pub const QUALITY_OPTIONS: [&str; 4] = ["360P", "720P", "1080P", "4K"];
+pub const SPEED_OPTIONS: [f32; 6] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+pub const QUALITY_OPTIONS: [&str; 5] = ["4K", "1080P60", "1080P", "720P", "360P"];
+pub const ASPECT_OPTIONS: [&str; 3] = ["适应", "铺满", "16:9"];
+pub const TIMER_OPTIONS: [&str; 4] = ["关", "播完当前", "15分", "30分"];
+pub const DM_OPACITY_OPTIONS: [f32; 4] = [0.5, 0.75, 0.9, 1.0];
+pub const DM_AREA_OPTIONS: [&str; 3] = ["1/4屏", "半屏", "满屏"];
+pub const DM_AREA_RATIOS: [f32; 3] = [0.28, 0.56, 0.85];
+pub const DM_FONT_OPTIONS: [&str; 3] = ["小", "标准", "大"];
+pub const DM_FONT_PX: [f32; 3] = [12.0, 13.5, 15.5];
+pub const CODEC_OPTIONS: [&str; 3] = ["AV1", "HEVC", "AVC"];
+pub const SUBTITLE_OPTIONS: [&str; 3] = ["关", "中文 AI", "双语"];
+pub const DM_SWATCH_HEX: [u32; 5] = [0xFFFFFF, 0x38BDF8, 0xFFD54F, 0xFF7043, 0x81C784];
 
 /// Top-level Pivot pages including Negative-1 full-screen Story.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -101,6 +111,34 @@ pub enum PlayerTab {
     Comments,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum PlayerL2Tab {
+    #[default]
+    Playback,
+    Danmaku,
+    Quality,
+    Tools,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum PlayerSheet {
+    #[default]
+    None,
+    L2,
+    Replies,
+    Composer,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum PlayerHudKind {
+    #[default]
+    None,
+    Brightness,
+    Volume,
+    Seek,
+    HoldSpeed,
+}
+
 #[derive(Clone, Debug)]
 pub struct SettingsState {
     pub turnstile_3d: bool,
@@ -171,8 +209,34 @@ pub struct PlayerState {
     pub playhead_ms: u32,
     pub duration_ms: u32,
     pub danmaku_enabled: bool,
+    pub anti_occlusion: bool,
     pub speed_idx: usize,
     pub quality_idx: usize,
+    pub aspect_idx: usize,
+    pub sleep_timer_idx: usize,
+    pub remember_speed: bool,
+    pub bg_audio: bool,
+    pub dm_opacity_idx: usize,
+    pub dm_area_idx: usize,
+    pub dm_font_idx: usize,
+    pub codec_idx: usize,
+    pub subtitle_idx: usize,
+    pub mirrored: bool,
+    pub wifi_only: bool,
+    pub brightness_pct: f32,
+    pub volume_pct: f32,
+    pub hud_kind: PlayerHudKind,
+    pub hud_label: String,
+    pub hud_ratio: f32,
+    pub hold_2x: bool,
+    pub sheet: PlayerSheet,
+    pub l2_tab: PlayerL2Tab,
+    pub nested_root: Option<CommentItem>,
+    pub nested_replies: Vec<CommentItem>,
+    pub nested_loading: bool,
+    pub danmaku_draft: String,
+    pub dm_swatch_idx: usize,
+    pub pending_dm_after_login: bool,
     pub audio_only: bool,
     pub controls_visible: bool,
     pub liked: bool,
@@ -199,8 +263,34 @@ impl Default for PlayerState {
             playhead_ms: 42_000,
             duration_ms: 180_000,
             danmaku_enabled: true,
-            speed_idx: 1,
+            anti_occlusion: true,
+            speed_idx: 2,
             quality_idx: 2,
+            aspect_idx: 0,
+            sleep_timer_idx: 0,
+            remember_speed: true,
+            bg_audio: true,
+            dm_opacity_idx: 2,
+            dm_area_idx: 1,
+            dm_font_idx: 1,
+            codec_idx: 1,
+            subtitle_idx: 0,
+            mirrored: false,
+            wifi_only: false,
+            brightness_pct: 82.0,
+            volume_pct: 64.0,
+            hud_kind: PlayerHudKind::None,
+            hud_label: String::new(),
+            hud_ratio: 0.72,
+            hold_2x: false,
+            sheet: PlayerSheet::None,
+            l2_tab: PlayerL2Tab::Playback,
+            nested_root: None,
+            nested_replies: Vec::new(),
+            nested_loading: false,
+            danmaku_draft: String::new(),
+            dm_swatch_idx: 0,
+            pending_dm_after_login: false,
             audio_only: false,
             controls_visible: true,
             liked: false,
@@ -255,6 +345,7 @@ pub enum UiIntent {
     OpenVideo(FeedCard),
     FeedScrollDelta(f64),
     ToggleLikeComment(u64),
+    OpenNestedReplies(u64),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -275,6 +366,8 @@ pub struct PreviewConfig {
     pub channel: DiscoverChannel,
     pub turnstile_deg: Option<f32>,
     pub simulate_safe_area: bool,
+    pub player_sheet: PlayerSheet,
+    pub player_hud: PlayerHudKind,
 }
 
 impl PreviewConfig {
@@ -302,11 +395,24 @@ impl PreviewConfig {
             std::env::var("LAN_SIMULATE_SAFE_AREA").ok().as_deref(),
             Some("1") | Some("true")
         );
+        let player_sheet = match std::env::var("LAN_PREVIEW_PLAYER_SHEET").ok().as_deref() {
+            Some("l2") => PlayerSheet::L2,
+            Some("replies") => PlayerSheet::Replies,
+            Some("composer") => PlayerSheet::Composer,
+            _ => PlayerSheet::None,
+        };
+        let player_hud = match std::env::var("LAN_PREVIEW_PLAYER_HUD").ok().as_deref() {
+            Some("seek") => PlayerHudKind::Seek,
+            Some("brightness") => PlayerHudKind::Brightness,
+            _ => PlayerHudKind::None,
+        };
         Self {
             page,
             channel,
             turnstile_deg,
             simulate_safe_area,
+            player_sheet,
+            player_hud,
         }
     }
 }
@@ -519,6 +625,41 @@ pub fn fallback_comments() -> Vec<CommentItem> {
             like_count: 96,
             ctime: 0,
             reply_count: 2,
+            sub_replies: Vec::new(),
+        },
+    ]
+}
+
+pub fn fallback_nested_replies(root: &CommentItem) -> Vec<CommentItem> {
+    vec![
+        CommentItem {
+            rpid: root.rpid.saturating_mul(100) + 1,
+            mid: 2001,
+            uname: "排版学徒".to_string(),
+            message: "同感，纯黑底色去掉多余卡片框之后信息密度和层次都利落很多。".to_string(),
+            like_count: 64,
+            ctime: 0,
+            reply_count: 0,
+            sub_replies: Vec::new(),
+        },
+        CommentItem {
+            rpid: root.rpid.saturating_mul(100) + 2,
+            mid: 2002,
+            uname: "零拷贝观测".to_string(),
+            message: "弹幕加了防人物遮挡蒙版之后确实不容易挡住画面主体。".to_string(),
+            like_count: 41,
+            ctime: 0,
+            reply_count: 0,
+            sub_replies: Vec::new(),
+        },
+        CommentItem {
+            rpid: root.rpid.saturating_mul(100) + 3,
+            mid: 2003,
+            uname: "Metro 怀旧党".to_string(),
+            message: "3D Turnstile 进出场手感很对味，而且手势随时能打断。".to_string(),
+            like_count: 29,
+            ctime: 0,
+            reply_count: 0,
             sub_replies: Vec::new(),
         },
     ]

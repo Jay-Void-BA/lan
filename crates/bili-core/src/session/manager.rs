@@ -9,8 +9,8 @@ use tokio::sync::RwLock;
 use crate::http::headers::{generate_buvid3, merge_cookie_updates};
 use crate::session::store::SessionStore;
 use crate::session::types::{
-    storage_key_for_sessdata, validate_storage_key, AccountCookieSession, AccountPurpose,
-    AccountSessionIdentity, CookieMap, SessionVault, StoreError,
+    storage_key_for_sessdata, validate_storage_key, AccessTokenPlatform, AccountCookieSession,
+    AccountPurpose, AccountSessionIdentity, AccountSummary, CookieMap, SessionVault, StoreError,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -265,6 +265,98 @@ impl SessionManager {
         let identity = identity_from_vault(&next_vault);
         state.vault = next_vault;
         Ok(identity)
+    }
+
+    pub async fn switch_active_mid(&self, mid: u64) -> Result<AccountSessionIdentity, StoreError> {
+        let storage_key = self.find_storage_key_by_mid(mid).await?;
+        self.switch_active(&storage_key).await
+    }
+
+    pub async fn assign_purpose(
+        &self,
+        purpose: AccountPurpose,
+        mid: Option<u64>,
+    ) -> Result<(), StoreError> {
+        let storage_key = match mid {
+            Some(target_mid) => Some(self.find_storage_key_by_mid(target_mid).await?),
+            None => None,
+        };
+        self.set_purpose_route(purpose, storage_key).await
+    }
+
+    pub async fn remove_account(&self, mid: u64) -> Result<AccountSessionIdentity, StoreError> {
+        let mut state = self.inner.state.write().await;
+        let removed_key = state
+            .vault
+            .accounts
+            .iter()
+            .find(|(_, acct)| acct.mid == mid)
+            .map(|(key, _)| key.clone())
+            .ok_or_else(|| StoreError::InvalidKey(format!("account not found for mid: {mid}")))?;
+
+        let mut next_vault = state.vault.clone();
+        next_vault.accounts.remove(&removed_key);
+        next_vault.buvid3_bindings.remove(&removed_key);
+        next_vault
+            .purpose_routes
+            .retain(|_, target| target != &removed_key);
+        if next_vault.active_key.as_deref() == Some(removed_key.as_str()) {
+            next_vault.active_key = next_vault.accounts.keys().next().cloned();
+        }
+        next_vault.generation = next_vault.generation.saturating_add(1);
+
+        self.inner.store.delete_cookie_jar(&removed_key).await?;
+        self.inner.store.save_vault(&next_vault).await?;
+
+        let identity = identity_from_vault(&next_vault);
+        state.vault = next_vault;
+        state.cookie_jars.remove(&removed_key);
+        self.clear_wuzhi_activated(&removed_key);
+        Ok(identity)
+    }
+
+    pub async fn export_summaries(&self) -> Vec<AccountSummary> {
+        let state = self.inner.state.read().await;
+        let active_key = state.vault.active_key.as_deref();
+        let mut summaries: Vec<AccountSummary> = state
+            .vault
+            .accounts
+            .iter()
+            .map(|(key, acct)| {
+                let purposes = AccountPurpose::ALL
+                    .into_iter()
+                    .filter(|purpose| {
+                        state
+                            .vault
+                            .purpose_routes
+                            .get(purpose)
+                            .is_some_and(|routed| routed == key)
+                    })
+                    .collect();
+                AccountSummary {
+                    mid: acct.mid,
+                    uname: acct.uname.clone(),
+                    is_active: active_key == Some(key.as_str()),
+                    is_tv: acct.access_token_platform == Some(AccessTokenPlatform::Tv),
+                    purposes,
+                }
+            })
+            .collect();
+        summaries.sort_by_key(|item| (!item.is_active, item.mid));
+        summaries
+    }
+
+    async fn find_storage_key_by_mid(&self, mid: u64) -> Result<String, StoreError> {
+        self.inner
+            .state
+            .read()
+            .await
+            .vault
+            .accounts
+            .iter()
+            .find(|(_, acct)| acct.mid == mid)
+            .map(|(key, _)| key.clone())
+            .ok_or_else(|| StoreError::InvalidKey(format!("account not found for mid: {mid}")))
     }
 
     pub async fn logout_active(&self) -> Result<AccountSessionIdentity, StoreError> {

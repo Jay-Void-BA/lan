@@ -25,7 +25,7 @@
 ### 1.2 Information Architecture, Top Pivot & Anti-Mistouch Guards
 - **Top-Level Navigation — Full-Screen Top Metro Pivot (NO Bottom Tab Bar!)**:
   - Top giant `38px` Source Han Sans ExtraLight/Light Pivot: **`发现` / `动态` / `片库` / `我的`** (active `#FFFFFF` Light, inactive `rgba(255,255,255,0.28)` ExtraLight, right-edge peek without ellipsis).
-  - **Negative-1 Full-Screen Vertical Story (Swipe-Driven, NOT Tap!)**: Swiping right from `发现` seamlessly drags in full-screen vertical Story playback (`[负一屏: 竖屏播放] ← [发现] → [动态] → [片库] → [我的]`). Inside Story, vertical swipe switches videos; swiping left (or system Back) glides smoothly back to `发现`.
+  - **Negative-1 Full-Screen Vertical Story (Swipe-Driven, NOT Tap!)**: Swiping right from `发现` seamlessly drags in full-screen vertical Story playback (`[负一屏: 竖屏播放] ← [发现] → [动态] → [片库] → [我的]`). Inside Story, vertical swipe switches videos; swiping left (or system Back) glides smoothly back to `发现`. When playing a landscape video inside vertical Story, use pure OLED `#000000` background (NO stretched/blurred backdrop).
   - **Full-Screen Horizontal Swipe Anywhere**: Switches `[竖屏播放] ↔ [发现] ↔ [动态] ↔ [片库] ↔ [我的]` (strict angle lock `|Δx| > 1.5|Δy|`, `20dp` edge exclusion for OS back gesture, `0.42×` header parallax, non-looping damped bounce at far edges).
 - **Discover Sub-Channels (Tap-Only Strip, Directional Animated Slide)**:
   - Directly below Main Pivot on `发现` only: ultra-clean `13px` borderless text row `推荐  热门  分区  直播` (tap-only, active `#FFFFFF` + `2px` `#1BA1E2` underline; switching sub-channels animates with directional snappy staggered horizontal slide `180ms`, interruptible).

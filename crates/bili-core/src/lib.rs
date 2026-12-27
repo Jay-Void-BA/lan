@@ -6,4 +6,4 @@ pub mod http;
 pub mod media;
 pub mod session;
 
-pub use error::CoreError;
+pub use error::{BiliError, CoreError};

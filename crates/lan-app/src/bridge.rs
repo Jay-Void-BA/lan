@@ -39,6 +39,11 @@ pub enum CoreCommand {
         sort: CommentSortMode,
         page: u32,
     },
+    LoadNestedReplies {
+        aid: u64,
+        root_rpid: u64,
+        page: u32,
+    },
     RequestWebQr,
     PollWebQr {
         qrcode_key: String,
@@ -93,6 +98,15 @@ pub enum CoreEvent {
     },
     CommentsFailed {
         aid: u64,
+    },
+    NestedRepliesLoaded {
+        aid: u64,
+        root_rpid: u64,
+        items: Vec<CommentItem>,
+    },
+    NestedRepliesFailed {
+        aid: u64,
+        root_rpid: u64,
     },
     QrChallengeReady {
         challenge: QrCodeChallenge,
@@ -302,6 +316,39 @@ impl CoreBridge {
                                         }
                                         Err(_) => {
                                             let _ = tx.send(CoreEvent::CommentsFailed { aid });
+                                        }
+                                    }
+                                    SignalToUI::set_ui_signal();
+                                });
+                            }
+                            CoreCommand::LoadNestedReplies {
+                                aid,
+                                root_rpid,
+                                page,
+                            } => {
+                                let Some(player) = player_client.as_ref().map(Arc::clone) else {
+                                    let _ = event_tx.send(CoreEvent::NestedRepliesFailed {
+                                        aid,
+                                        root_rpid,
+                                    });
+                                    SignalToUI::set_ui_signal();
+                                    continue;
+                                };
+                                let tx = event_tx.clone();
+                                tokio::spawn(async move {
+                                    match player.fetch_nested_replies(aid, root_rpid, page).await {
+                                        Ok(items) => {
+                                            let _ = tx.send(CoreEvent::NestedRepliesLoaded {
+                                                aid,
+                                                root_rpid,
+                                                items,
+                                            });
+                                        }
+                                        Err(_) => {
+                                            let _ = tx.send(CoreEvent::NestedRepliesFailed {
+                                                aid,
+                                                root_rpid,
+                                            });
                                         }
                                     }
                                     SignalToUI::set_ui_signal();
