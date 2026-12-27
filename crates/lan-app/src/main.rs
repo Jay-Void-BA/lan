@@ -190,16 +190,16 @@ script_mod! {
                                         sub_recommend_on_wrap := View {
                                             width: Fit height: Fit
                                             Label {
-                                                width: Fit height: Fit
-                                                draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 13.5 } }
+                                                width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 }
+                                                draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 13.5 line_spacing: 1.05 } }
                                                 text: "推荐"
                                             }
                                         }
                                         sub_recommend_off_wrap := View {
                                             width: Fit height: Fit visible: false
                                             Label {
-                                                width: Fit height: Fit
-                                                draw_text +: { color: #x757B86 text_style: mod.themes.lan_font_regular { font_size: 13.5 } }
+                                                width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 }
+                                                draw_text +: { color: #x757B86 text_style: mod.themes.lan_font_regular { font_size: 13.5 line_spacing: 1.05 } }
                                                 text: "推荐"
                                             }
                                         }
@@ -216,16 +216,16 @@ script_mod! {
                                         sub_popular_on_wrap := View {
                                             width: Fit height: Fit visible: false
                                             Label {
-                                                width: Fit height: Fit
-                                                draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 13.5 } }
+                                                width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 }
+                                                draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 13.5 line_spacing: 1.05 } }
                                                 text: "热门"
                                             }
                                         }
                                         sub_popular_off_wrap := View {
                                             width: Fit height: Fit
                                             Label {
-                                                width: Fit height: Fit
-                                                draw_text +: { color: #x757B86 text_style: mod.themes.lan_font_regular { font_size: 13.5 } }
+                                                width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 }
+                                                draw_text +: { color: #x757B86 text_style: mod.themes.lan_font_regular { font_size: 13.5 line_spacing: 1.05 } }
                                                 text: "热门"
                                             }
                                         }
@@ -242,16 +242,16 @@ script_mod! {
                                         sub_partition_on_wrap := View {
                                             width: Fit height: Fit visible: false
                                             Label {
-                                                width: Fit height: Fit
-                                                draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 13.5 } }
+                                                width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 }
+                                                draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 13.5 line_spacing: 1.05 } }
                                                 text: "分区"
                                             }
                                         }
                                         sub_partition_off_wrap := View {
                                             width: Fit height: Fit
                                             Label {
-                                                width: Fit height: Fit
-                                                draw_text +: { color: #x757B86 text_style: mod.themes.lan_font_regular { font_size: 13.5 } }
+                                                width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 }
+                                                draw_text +: { color: #x757B86 text_style: mod.themes.lan_font_regular { font_size: 13.5 line_spacing: 1.05 } }
                                                 text: "分区"
                                             }
                                         }
@@ -268,16 +268,16 @@ script_mod! {
                                         sub_live_on_wrap := View {
                                             width: Fit height: Fit visible: false
                                             Label {
-                                                width: Fit height: Fit
-                                                draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 13.5 } }
+                                                width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 }
+                                                draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 13.5 line_spacing: 1.05 } }
                                                 text: "直播"
                                             }
                                         }
                                         sub_live_off_wrap := View {
                                             width: Fit height: Fit
                                             Label {
-                                                width: Fit height: Fit
-                                                draw_text +: { color: #x757B86 text_style: mod.themes.lan_font_regular { font_size: 13.5 } }
+                                                width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 }
+                                                draw_text +: { color: #x757B86 text_style: mod.themes.lan_font_regular { font_size: 13.5 line_spacing: 1.05 } }
                                                 text: "直播"
                                             }
                                         }
@@ -411,8 +411,8 @@ script_mod! {
                                                 show_bg: true draw_bg.color: #x00000000
 
                                                 seg_history_label := Label {
-                                                    width: Fit height: Fit
-                                                    draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 13.5 } }
+                                                    width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 }
+                                                    draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 13.5 line_spacing: 1.05 } }
                                                     text: "历史"
                                                 }
                                                 View {
@@ -426,8 +426,8 @@ script_mod! {
                                                 show_bg: true draw_bg.color: #x00000000
 
                                                 seg_bangumi_label := Label {
-                                                    width: Fit height: Fit
-                                                    draw_text +: { color: #x757B86 text_style: mod.themes.lan_font_regular { font_size: 13.5 } }
+                                                    width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 }
+                                                    draw_text +: { color: #x757B86 text_style: mod.themes.lan_font_regular { font_size: 13.5 line_spacing: 1.05 } }
                                                     text: "追番"
                                                 }
                                                 View {
@@ -441,8 +441,8 @@ script_mod! {
                                                 show_bg: true draw_bg.color: #x00000000
 
                                                 seg_favorites_label := Label {
-                                                    width: Fit height: Fit
-                                                    draw_text +: { color: #x757B86 text_style: mod.themes.lan_font_regular { font_size: 13.5 } }
+                                                    width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 }
+                                                    draw_text +: { color: #x757B86 text_style: mod.themes.lan_font_regular { font_size: 13.5 line_spacing: 1.05 } }
                                                     text: "收藏"
                                                 }
                                                 View {
@@ -456,8 +456,8 @@ script_mod! {
                                                 show_bg: true draw_bg.color: #x00000000
 
                                                 seg_offline_label := Label {
-                                                    width: Fit height: Fit
-                                                    draw_text +: { color: #x757B86 text_style: mod.themes.lan_font_regular { font_size: 13.5 } }
+                                                    width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 }
+                                                    draw_text +: { color: #x757B86 text_style: mod.themes.lan_font_regular { font_size: 13.5 line_spacing: 1.05 } }
                                                     text: "离线"
                                                 }
                                                 View {
@@ -1705,8 +1705,8 @@ script_mod! {
                                     show_bg: true draw_bg.color: #x00000000
 
                                     p_tab_intro_label := Label {
-                                        width: Fit height: Fit margin: Inset { bottom: 9 left: 0 right: 0 top: 0 }
-                                        draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 13.5 } }
+                                        width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } margin: Inset { bottom: 6 left: 0 right: 0 top: 0 }
+                                        draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 13.5 line_spacing: 1.05 } }
                                         text: "简介"
                                     }
                                     View {
@@ -1721,16 +1721,16 @@ script_mod! {
 
                                     View {
                                         width: Fit height: Fit flow: Right align: Align { x: 0.0 y: 0.5 } spacing: 4
-                                        margin: Inset { bottom: 9 left: 0 right: 0 top: 0 }
+                                        margin: Inset { bottom: 6 left: 0 right: 0 top: 0 }
 
                                         p_tab_comments_label := Label {
-                                            width: Fit height: Fit
-                                            draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.5 } }
+                                            width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 }
+                                            draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.5 line_spacing: 1.05 } }
                                             text: "评论"
                                         }
                                         p_tab_comments_count := Label {
-                                            width: Fit height: Fit
-                                            draw_text +: { color: #x575C66 text_style: mod.themes.lan_font_regular { font_size: 11.0 } }
+                                            width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 }
+                                            draw_text +: { color: #x575C66 text_style: mod.themes.lan_font_regular { font_size: 11.0 line_spacing: 1.05 } }
                                             text: ""
                                         }
                                     }
@@ -1755,12 +1755,12 @@ script_mod! {
                                 }
 
                                 p_danmaku_send_btn := SolidView {
-                                    width: Fit height: 26 flow: Down align: Align { x: 0.5 y: 1.0 }
+                                    width: Fit height: 30 flow: Down align: Align { x: 0.5 y: 1.0 }
                                     show_bg: true new_batch: true draw_bg.color: #x00000000
 
                                     Label {
-                                        width: Fit height: Fit margin: Inset { bottom: 3 left: 2 right: 2 top: 0 }
-                                        draw_text +: { color: #x9EA4AE text_style: mod.themes.lan_font_light { font_size: 11.5 } }
+                                        width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } margin: Inset { bottom: 3 left: 2 right: 2 top: 0 }
+                                        draw_text +: { color: #x9EA4AE text_style: mod.themes.lan_font_light { font_size: 11.5 line_spacing: 1.05 } }
                                         text: "发弹幕"
                                     }
                                     SolidView { width: 42 height: 1 show_bg: true draw_bg.color: #x575D68 }
@@ -1947,8 +1947,8 @@ script_mod! {
                                             p_part_0 := SolidView {
                                                 width: Fit height: Fit flow: Down spacing: 6 show_bg: true draw_bg.color: #x00000000
                                                 p_part_0_label := Label {
-                                                    width: Fit height: Fit
-                                                    draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 13.0 } }
+                                                    width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 }
+                                                    draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 13.0 line_spacing: 1.05 } }
                                                     text: "P1"
                                                 }
                                                 View {
@@ -1960,8 +1960,8 @@ script_mod! {
                                             p_part_1 := SolidView {
                                                 width: Fit height: Fit flow: Down spacing: 6 show_bg: true draw_bg.color: #x00000000
                                                 p_part_1_label := Label {
-                                                    width: Fit height: Fit
-                                                    draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.0 } }
+                                                    width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 }
+                                                    draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.0 line_spacing: 1.05 } }
                                                     text: "P2"
                                                 }
                                                 View {
@@ -1973,8 +1973,8 @@ script_mod! {
                                             p_part_2 := SolidView {
                                                 width: Fit height: Fit flow: Down spacing: 6 show_bg: true draw_bg.color: #x00000000
                                                 p_part_2_label := Label {
-                                                    width: Fit height: Fit
-                                                    draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.0 } }
+                                                    width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 }
+                                                    draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.0 line_spacing: 1.05 } }
                                                     text: "P3"
                                                 }
                                                 View {
@@ -1986,8 +1986,8 @@ script_mod! {
                                             p_part_3 := SolidView {
                                                 width: Fit height: Fit flow: Down spacing: 6 show_bg: true draw_bg.color: #x00000000
                                                 p_part_3_label := Label {
-                                                    width: Fit height: Fit
-                                                    draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.0 } }
+                                                    width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 }
+                                                    draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.0 line_spacing: 1.05 } }
                                                     text: "P4"
                                                 }
                                                 View {
@@ -2195,7 +2195,7 @@ script_mod! {
                                         l2_tab_playback := SolidView {
                                             width: Fit height: 34 flow: Down align: Align { x: 0.5 y: 1.0 } spacing: 5
                                             show_bg: true draw_bg.color: #x00000000
-                                            l2_tab_playback_label := Label { width: Fit height: Fit draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 13.0 } } text: "播控" }
+                                            l2_tab_playback_label := Label { width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 13.0 line_spacing: 1.05 } } text: "播控" }
                                             View {
                                                 width: 28 height: 2.5
                                                 l2_tab_playback_bar := SolidView { width: 28 height: 2.5 show_bg: true draw_bg.color: #x1BA1E2 }
@@ -2204,7 +2204,7 @@ script_mod! {
                                         l2_tab_danmaku := SolidView {
                                             width: Fit height: 34 flow: Down align: Align { x: 0.5 y: 1.0 } spacing: 5
                                             show_bg: true draw_bg.color: #x00000000
-                                            l2_tab_danmaku_label := Label { width: Fit height: Fit draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.0 } } text: "弹幕" }
+                                            l2_tab_danmaku_label := Label { width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.0 line_spacing: 1.05 } } text: "弹幕" }
                                             View {
                                                 width: 28 height: 2.5
                                                 l2_tab_danmaku_bar := SolidView { width: 28 height: 2.5 visible: false show_bg: true draw_bg.color: #x1BA1E2 }
@@ -2213,7 +2213,7 @@ script_mod! {
                                         l2_tab_quality := SolidView {
                                             width: Fit height: 34 flow: Down align: Align { x: 0.5 y: 1.0 } spacing: 5
                                             show_bg: true draw_bg.color: #x00000000
-                                            l2_tab_quality_label := Label { width: Fit height: Fit draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.0 } } text: "画质与字幕" }
+                                            l2_tab_quality_label := Label { width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.0 line_spacing: 1.05 } } text: "画质与字幕" }
                                             View {
                                                 width: 52 height: 2.5
                                                 l2_tab_quality_bar := SolidView { width: 52 height: 2.5 visible: false show_bg: true draw_bg.color: #x1BA1E2 }
@@ -2222,7 +2222,7 @@ script_mod! {
                                         l2_tab_tools := SolidView {
                                             width: Fit height: 34 flow: Down align: Align { x: 0.5 y: 1.0 } spacing: 5
                                             show_bg: true draw_bg.color: #x00000000
-                                            l2_tab_tools_label := Label { width: Fit height: Fit draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.0 } } text: "工具" }
+                                            l2_tab_tools_label := Label { width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.0 line_spacing: 1.05 } } text: "工具" }
                                             View {
                                                 width: 28 height: 2.5
                                                 l2_tab_tools_bar := SolidView { width: 28 height: 2.5 visible: false show_bg: true draw_bg.color: #x1BA1E2 }

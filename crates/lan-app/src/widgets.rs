@@ -402,7 +402,8 @@ script_mod! {
 
                 title_line_1 := Label {
                     width: Fill
-                    height: 24
+                    height: 22
+                    padding: Inset { left: 0 right: 0 top: 0 bottom: 0 }
                     draw_text +: {
                         color: #xF3F5F8
                         text_style: mod.themes.lan_font_regular { font_size: 13.0 line_spacing: 1.1 }
@@ -412,7 +413,8 @@ script_mod! {
 
                 title_line_2 := Label {
                     width: Fill
-                    height: 24
+                    height: 22
+                    padding: Inset { left: 0 right: 0 top: 0 bottom: 0 }
                     margin: Inset { top: 0 left: 0 right: 0 bottom: 0 }
                     draw_text +: {
                         color: #xF3F5F8
@@ -425,6 +427,7 @@ script_mod! {
             up_label := Label {
                 width: Fill
                 height: Fit
+                padding: Inset { left: 0 right: 0 top: 0 bottom: 0 }
                 margin: Inset { top: 4 left: 0 right: 0 bottom: 0 }
                 draw_text +: {
                     color: #x7A808A
