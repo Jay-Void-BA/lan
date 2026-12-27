@@ -402,7 +402,7 @@ script_mod! {
 
                 title_line_1 := Label {
                     width: Fill
-                    height: 22
+                    height: 24
                     draw_text +: {
                         color: #xF3F5F8
                         text_style: mod.themes.lan_font_regular { font_size: 13.0 line_spacing: 1.1 }
@@ -412,8 +412,8 @@ script_mod! {
 
                 title_line_2 := Label {
                     width: Fill
-                    height: 22
-                    margin: Inset { top: 1 left: 0 right: 0 bottom: 0 }
+                    height: 24
+                    margin: Inset { top: 0 left: 0 right: 0 bottom: 0 }
                     draw_text +: {
                         color: #xF3F5F8
                         text_style: mod.themes.lan_font_regular { font_size: 13.0 line_spacing: 1.1 }
@@ -912,9 +912,9 @@ impl FeedList {
         }
 
         let units_per_line = if state.viewport_width <= 370.0 {
-            18
+            16
         } else {
-            20
+            18
         };
         let clean_title = strip_middle_dots(&card.title);
         let display_title = wrap_two_lines_cjk(&clean_title, units_per_line);
@@ -929,7 +929,12 @@ impl FeedList {
             .set_text(cx, line2);
 
         let clean_up = strip_middle_dots(&card.up_name);
-        let up_text = truncate_display_width(&clean_up, 18);
+        let up_max_units = if state.viewport_width <= 370.0 {
+            16
+        } else {
+            18
+        };
+        let up_text = truncate_display_width(&clean_up, up_max_units);
         content.label(cx, ids!(up_label)).set_text(cx, &up_text);
 
         let metric_value = if card.is_live {

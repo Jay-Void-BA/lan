@@ -123,8 +123,12 @@ impl App {
         self.seed_search_hot_words(cx);
         self.apply_safe_areas(cx);
         self.apply_player_stage_height(cx);
+        self.snap_search_hairline_accent(cx, false);
         self.sync_subchannel_bar(cx);
         self.sync_library_segments(cx);
+        self.sync_player_tabs(cx);
+        self.sync_player_parts(cx);
+        self.sync_player_l2_ui(cx);
         self.sync_settings_ui(cx);
         self.sync_profile_ui(cx);
         self.sync_story_ui(cx);
@@ -243,6 +247,7 @@ impl App {
                 self.pivot_parallax_target = self.pivot_parallax_offset;
                 self.apply_pivot_parallax(cx);
                 self.sync_navigation(cx);
+                self.sync_library_segments(cx);
             }
             PreviewPage::Profile => {
                 self.state.active_pivot = RootPivot::Profile;
@@ -262,6 +267,7 @@ impl App {
                 } else {
                     self.state.overlay = OverlayPage::None;
                     self.sync_navigation(cx);
+                    self.sync_subchannel_bar(cx);
                     self.ui
                         .widget(cx, ids!(settings_turnstile))
                         .set_visible(cx, false);

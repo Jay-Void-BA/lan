@@ -185,7 +185,7 @@ script_mod! {
 
                                     sub_recommend := SolidView {
                                         width: Fit height: 34 flow: Down align: Align { x: 0.5 y: 1.0 } spacing: 5
-                                        show_bg: true new_batch: true draw_bg.color: #x00000000
+                                        show_bg: true draw_bg.color: #x00000000
 
                                         sub_recommend_on_wrap := View {
                                             width: Fit height: Fit
@@ -205,13 +205,13 @@ script_mod! {
                                         }
                                         View {
                                             width: 28 height: 2.5
-                                            sub_recommend_bar := SolidView { width: Fill height: Fill show_bg: true draw_bg.color: #x1BA1E2 }
+                                            sub_recommend_bar := SolidView { width: 28 height: 2.5 show_bg: true draw_bg.color: #x1BA1E2 }
                                         }
                                     }
 
                                     sub_popular := SolidView {
                                         width: Fit height: 34 flow: Down align: Align { x: 0.5 y: 1.0 } spacing: 5
-                                        show_bg: true new_batch: true draw_bg.color: #x00000000
+                                        show_bg: true draw_bg.color: #x00000000
 
                                         sub_popular_on_wrap := View {
                                             width: Fit height: Fit visible: false
@@ -231,13 +231,13 @@ script_mod! {
                                         }
                                         View {
                                             width: 28 height: 2.5
-                                            sub_popular_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
+                                            sub_popular_bar := SolidView { width: 28 height: 2.5 visible: false show_bg: true draw_bg.color: #x1BA1E2 }
                                         }
                                     }
 
                                     sub_partition := SolidView {
                                         width: Fit height: 34 flow: Down align: Align { x: 0.5 y: 1.0 } spacing: 5
-                                        show_bg: true new_batch: true draw_bg.color: #x00000000
+                                        show_bg: true draw_bg.color: #x00000000
 
                                         sub_partition_on_wrap := View {
                                             width: Fit height: Fit visible: false
@@ -257,13 +257,13 @@ script_mod! {
                                         }
                                         View {
                                             width: 28 height: 2.5
-                                            sub_partition_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
+                                            sub_partition_bar := SolidView { width: 28 height: 2.5 visible: false show_bg: true draw_bg.color: #x1BA1E2 }
                                         }
                                     }
 
                                     sub_live := SolidView {
                                         width: Fit height: 34 flow: Down align: Align { x: 0.5 y: 1.0 } spacing: 5
-                                        show_bg: true new_batch: true draw_bg.color: #x00000000
+                                        show_bg: true draw_bg.color: #x00000000
 
                                         sub_live_on_wrap := View {
                                             width: Fit height: Fit visible: false
@@ -283,7 +283,7 @@ script_mod! {
                                         }
                                         View {
                                             width: 28 height: 2.5
-                                            sub_live_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
+                                            sub_live_bar := SolidView { width: 28 height: 2.5 visible: false show_bg: true draw_bg.color: #x1BA1E2 }
                                         }
                                     }
                                 }
@@ -408,7 +408,7 @@ script_mod! {
 
                                             seg_history := SolidView {
                                                 width: Fit height: 34 flow: Down align: Align { x: 0.5 y: 1.0 } spacing: 5
-                                                show_bg: true new_batch: true draw_bg.color: #x00000000
+                                                show_bg: true draw_bg.color: #x00000000
 
                                                 seg_history_label := Label {
                                                     width: Fit height: Fit
@@ -417,13 +417,13 @@ script_mod! {
                                                 }
                                                 View {
                                                     width: 28 height: 2.5
-                                                    seg_history_bar := SolidView { width: Fill height: Fill show_bg: true draw_bg.color: #x1BA1E2 }
+                                                    seg_history_bar := SolidView { width: 28 height: 2.5 show_bg: true draw_bg.color: #x1BA1E2 }
                                                 }
                                             }
 
                                             seg_bangumi := SolidView {
                                                 width: Fit height: 34 flow: Down align: Align { x: 0.5 y: 1.0 } spacing: 5
-                                                show_bg: true new_batch: true draw_bg.color: #x00000000
+                                                show_bg: true draw_bg.color: #x00000000
 
                                                 seg_bangumi_label := Label {
                                                     width: Fit height: Fit
@@ -432,13 +432,13 @@ script_mod! {
                                                 }
                                                 View {
                                                     width: 28 height: 2.5
-                                                    seg_bangumi_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
+                                                    seg_bangumi_bar := SolidView { width: 28 height: 2.5 visible: false show_bg: true draw_bg.color: #x1BA1E2 }
                                                 }
                                             }
 
                                             seg_favorites := SolidView {
                                                 width: Fit height: 34 flow: Down align: Align { x: 0.5 y: 1.0 } spacing: 5
-                                                show_bg: true new_batch: true draw_bg.color: #x00000000
+                                                show_bg: true draw_bg.color: #x00000000
 
                                                 seg_favorites_label := Label {
                                                     width: Fit height: Fit
@@ -447,13 +447,13 @@ script_mod! {
                                                 }
                                                 View {
                                                     width: 28 height: 2.5
-                                                    seg_favorites_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
+                                                    seg_favorites_bar := SolidView { width: 28 height: 2.5 visible: false show_bg: true draw_bg.color: #x1BA1E2 }
                                                 }
                                             }
 
                                             seg_offline := SolidView {
                                                 width: Fit height: 34 flow: Down align: Align { x: 0.5 y: 1.0 } spacing: 5
-                                                show_bg: true new_batch: true draw_bg.color: #x00000000
+                                                show_bg: true draw_bg.color: #x00000000
 
                                                 seg_offline_label := Label {
                                                     width: Fit height: Fit
@@ -462,7 +462,7 @@ script_mod! {
                                                 }
                                                 View {
                                                     width: 28 height: 2.5
-                                                    seg_offline_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
+                                                    seg_offline_bar := SolidView { width: 28 height: 2.5 visible: false show_bg: true draw_bg.color: #x1BA1E2 }
                                                 }
                                             }
                                         }
@@ -1702,7 +1702,7 @@ script_mod! {
                                 p_tab_intro := SolidView {
                                     width: Fit height: Fill flow: Down align: Align { x: 0.5 y: 1.0 }
                                     margin: Inset { right: 20 left: 0 top: 0 bottom: 0 }
-                                    show_bg: true new_batch: true draw_bg.color: #x00000000
+                                    show_bg: true draw_bg.color: #x00000000
 
                                     p_tab_intro_label := Label {
                                         width: Fit height: Fit margin: Inset { bottom: 9 left: 0 right: 0 top: 0 }
@@ -1711,13 +1711,13 @@ script_mod! {
                                     }
                                     View {
                                         width: 28 height: 2.5
-                                        p_tab_intro_bar := SolidView { width: Fill height: Fill show_bg: true draw_bg.color: #x1BA1E2 }
+                                        p_tab_intro_bar := SolidView { width: 28 height: 2.5 show_bg: true draw_bg.color: #x1BA1E2 }
                                     }
                                 }
 
                                 p_tab_comments := SolidView {
                                     width: Fit height: Fill flow: Down align: Align { x: 0.5 y: 1.0 }
-                                    show_bg: true new_batch: true draw_bg.color: #x00000000
+                                    show_bg: true draw_bg.color: #x00000000
 
                                     View {
                                         width: Fit height: Fit flow: Right align: Align { x: 0.0 y: 0.5 } spacing: 4
@@ -1736,7 +1736,7 @@ script_mod! {
                                     }
                                     View {
                                         width: 28 height: 2.5
-                                        p_tab_comments_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
+                                        p_tab_comments_bar := SolidView { width: 28 height: 2.5 visible: false show_bg: true draw_bg.color: #x1BA1E2 }
                                     }
                                 }
 
@@ -1945,7 +1945,7 @@ script_mod! {
                                             width: Fill height: Fit flow: Right spacing: 20
 
                                             p_part_0 := SolidView {
-                                                width: Fit height: Fit flow: Down spacing: 6 show_bg: true new_batch: true draw_bg.color: #x00000000
+                                                width: Fit height: Fit flow: Down spacing: 6 show_bg: true draw_bg.color: #x00000000
                                                 p_part_0_label := Label {
                                                     width: Fit height: Fit
                                                     draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 13.0 } }
@@ -1953,12 +1953,12 @@ script_mod! {
                                                 }
                                                 View {
                                                     width: 24 height: 2.5
-                                                    p_part_0_bar := SolidView { width: Fill height: Fill show_bg: true draw_bg.color: #x1BA1E2 }
+                                                    p_part_0_bar := SolidView { width: 24 height: 2.5 show_bg: true draw_bg.color: #x1BA1E2 }
                                                 }
                                             }
 
                                             p_part_1 := SolidView {
-                                                width: Fit height: Fit flow: Down spacing: 6 show_bg: true new_batch: true draw_bg.color: #x00000000
+                                                width: Fit height: Fit flow: Down spacing: 6 show_bg: true draw_bg.color: #x00000000
                                                 p_part_1_label := Label {
                                                     width: Fit height: Fit
                                                     draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.0 } }
@@ -1966,12 +1966,12 @@ script_mod! {
                                                 }
                                                 View {
                                                     width: 24 height: 2.5
-                                                    p_part_1_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
+                                                    p_part_1_bar := SolidView { width: 24 height: 2.5 visible: false show_bg: true draw_bg.color: #x1BA1E2 }
                                                 }
                                             }
 
                                             p_part_2 := SolidView {
-                                                width: Fit height: Fit flow: Down spacing: 6 show_bg: true new_batch: true draw_bg.color: #x00000000
+                                                width: Fit height: Fit flow: Down spacing: 6 show_bg: true draw_bg.color: #x00000000
                                                 p_part_2_label := Label {
                                                     width: Fit height: Fit
                                                     draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.0 } }
@@ -1979,12 +1979,12 @@ script_mod! {
                                                 }
                                                 View {
                                                     width: 24 height: 2.5
-                                                    p_part_2_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
+                                                    p_part_2_bar := SolidView { width: 24 height: 2.5 visible: false show_bg: true draw_bg.color: #x1BA1E2 }
                                                 }
                                             }
 
                                             p_part_3 := SolidView {
-                                                width: Fit height: Fit flow: Down spacing: 6 show_bg: true new_batch: true draw_bg.color: #x00000000
+                                                width: Fit height: Fit flow: Down spacing: 6 show_bg: true draw_bg.color: #x00000000
                                                 p_part_3_label := Label {
                                                     width: Fit height: Fit
                                                     draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.0 } }
@@ -1992,7 +1992,7 @@ script_mod! {
                                                 }
                                                 View {
                                                     width: 24 height: 2.5
-                                                    p_part_3_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
+                                                    p_part_3_bar := SolidView { width: 24 height: 2.5 visible: false show_bg: true draw_bg.color: #x1BA1E2 }
                                                 }
                                             }
                                         }
@@ -2194,38 +2194,38 @@ script_mod! {
 
                                         l2_tab_playback := SolidView {
                                             width: Fit height: 34 flow: Down align: Align { x: 0.5 y: 1.0 } spacing: 5
-                                            show_bg: true new_batch: true draw_bg.color: #x00000000
+                                            show_bg: true draw_bg.color: #x00000000
                                             l2_tab_playback_label := Label { width: Fit height: Fit draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 13.0 } } text: "播控" }
                                             View {
                                                 width: 28 height: 2.5
-                                                l2_tab_playback_bar := SolidView { width: Fill height: Fill show_bg: true draw_bg.color: #x1BA1E2 }
+                                                l2_tab_playback_bar := SolidView { width: 28 height: 2.5 show_bg: true draw_bg.color: #x1BA1E2 }
                                             }
                                         }
                                         l2_tab_danmaku := SolidView {
                                             width: Fit height: 34 flow: Down align: Align { x: 0.5 y: 1.0 } spacing: 5
-                                            show_bg: true new_batch: true draw_bg.color: #x00000000
+                                            show_bg: true draw_bg.color: #x00000000
                                             l2_tab_danmaku_label := Label { width: Fit height: Fit draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.0 } } text: "弹幕" }
                                             View {
                                                 width: 28 height: 2.5
-                                                l2_tab_danmaku_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
+                                                l2_tab_danmaku_bar := SolidView { width: 28 height: 2.5 visible: false show_bg: true draw_bg.color: #x1BA1E2 }
                                             }
                                         }
                                         l2_tab_quality := SolidView {
                                             width: Fit height: 34 flow: Down align: Align { x: 0.5 y: 1.0 } spacing: 5
-                                            show_bg: true new_batch: true draw_bg.color: #x00000000
+                                            show_bg: true draw_bg.color: #x00000000
                                             l2_tab_quality_label := Label { width: Fit height: Fit draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.0 } } text: "画质与字幕" }
                                             View {
                                                 width: 52 height: 2.5
-                                                l2_tab_quality_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
+                                                l2_tab_quality_bar := SolidView { width: 52 height: 2.5 visible: false show_bg: true draw_bg.color: #x1BA1E2 }
                                             }
                                         }
                                         l2_tab_tools := SolidView {
                                             width: Fit height: 34 flow: Down align: Align { x: 0.5 y: 1.0 } spacing: 5
-                                            show_bg: true new_batch: true draw_bg.color: #x00000000
+                                            show_bg: true draw_bg.color: #x00000000
                                             l2_tab_tools_label := Label { width: Fit height: Fit draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.0 } } text: "工具" }
                                             View {
                                                 width: 28 height: 2.5
-                                                l2_tab_tools_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
+                                                l2_tab_tools_bar := SolidView { width: 28 height: 2.5 visible: false show_bg: true draw_bg.color: #x1BA1E2 }
                                             }
                                         }
                                     }
