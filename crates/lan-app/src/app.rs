@@ -5,6 +5,7 @@
 
 use std::time::{Duration, Instant};
 
+use bili_core::api::danmaku::to_zig_danmaku_inputs;
 use bili_core::api::discover::{
     format_count_cn, format_duration, rgba_to_bgra_u32, DiscoverChannel, FeedCard,
 };
@@ -26,6 +27,7 @@ use crate::state::{
     DM_FONT_PX, DM_OPACITY_OPTIONS, DM_SWATCH_HEX, QUALITY_OPTIONS, SPEED_OPTIONS,
     SUBTITLE_OPTIONS, TIMER_OPTIONS,
 };
+use crate::qr_widget::QrCodeView;
 use crate::theme::palette;
 use crate::turnstile::TurnstileView;
 use crate::widgets::set_wp_toggle_visual;
@@ -34,7 +36,7 @@ use crate::App;
 const EXIT_GUARD_WINDOW: Duration = Duration::from_secs(2);
 const TOAST_DURATION: Duration = Duration::from_secs(2);
 const PIVOT_PARALLAX_FACTOR: f64 = 0.42;
-const PIVOT_TAB_STRIDE: f64 = 110.0;
+const PIVOT_TAB_STRIDE: f64 = 126.0;
 const EDGE_EXCLUSION_PX: f64 = 20.0;
 const DANMAKU_LINE_HEIGHT: f32 = 24.0;
 const DANMAKU_TOP_MARGIN: f32 = 46.0;
@@ -193,6 +195,24 @@ impl App {
                 self.state.active_pivot = RootPivot::Discover;
                 self.state.overlay = OverlayPage::Search;
                 self.request_trending_if_needed();
+                self.sync_navigation(cx);
+            }
+            PreviewPage::Login => {
+                self.state.active_pivot = RootPivot::Discover;
+                self.state.overlay = OverlayPage::Login;
+                const PREVIEW_QR_URL: &str = "https://passport.bilibili.com/h5-app/passport/login/scan?navhide=1&qrcode_key=lan_preview_v3_demo_key_20261227";
+                if let Some(mut qr) = self
+                    .ui
+                    .widget(cx, ids!(login_qr_view))
+                    .borrow_mut::<QrCodeView>()
+                {
+                    if qr.set_qr_url(cx, PREVIEW_QR_URL).is_ok() {
+                        self.ui.view(cx, ids!(login_qr_wrap)).set_visible(cx, true);
+                    }
+                }
+                self.state.auth.qr_status_text =
+                    "请使用哔哩哔哩手机端扫描上方二维码".to_string();
+                self.sync_login_ui(cx);
                 self.sync_navigation(cx);
             }
             PreviewPage::Story => {
@@ -579,6 +599,33 @@ impl App {
                     self.state.player.error = Some(message);
                     self.sync_player_ui(cx);
                 }
+                CoreEvent::DanmakuLoaded { cid, items } => {
+                    let cur_cid = self
+                        .state
+                        .player
+                        .detail
+                        .as_ref()
+                        .map(|d| d.cid)
+                        .or_else(|| self.state.player.active_card.as_ref().map(|c| c.cid))
+                        .unwrap_or(0);
+                    if cur_cid == cid || cur_cid == 0 {
+                        let capped: Vec<_> = items.into_iter().take(600).collect();
+                        let texts: Vec<String> = capped
+                            .iter()
+                            .map(|item| strip_middle_dots(&item.text))
+                            .collect();
+                        let mut zig_inputs = to_zig_danmaku_inputs(&capped, 1.0);
+                        for (i, inp) in zig_inputs.iter_mut().enumerate() {
+                            inp.id = (i + 1) as u64;
+                        }
+                        self.state.player.danmaku_texts = texts;
+                        if let Some(engine) = &mut self.danmaku_engine {
+                            let _ = engine.load(&zig_inputs);
+                        }
+                        self.reconfigure_danmaku_viewport();
+                        self.step_zig_danmaku(cx);
+                    }
+                }
                 CoreEvent::CommentsLoaded { aid, sort, items } => {
                     let cur_aid = self
                         .state
@@ -634,7 +681,15 @@ impl App {
                     self.state.auth.busy = false;
                     self.state.auth.error = None;
                     self.state.auth.qr_status_text =
-                        "凭据已生成，请在客户端扫码后点击检查状态".to_string();
+                        "请使用哔哩哔哩手机端扫描上方二维码".to_string();
+                    let rendered = self
+                        .ui
+                        .widget(cx, ids!(login_qr_view))
+                        .borrow_mut::<QrCodeView>()
+                        .is_some_and(|mut qr| qr.set_qr_url(cx, &challenge.url).is_ok());
+                    self.ui
+                        .view(cx, ids!(login_qr_wrap))
+                        .set_visible(cx, rendered);
                     self.state.auth.qr_challenge = Some(challenge);
                     self.sync_login_ui(cx);
                 }
@@ -650,6 +705,9 @@ impl App {
                         QrPollState::Expired => {
                             self.state.auth.qr_status_text = "二维码已过期，请重新获取".to_string();
                             self.state.auth.qr_challenge = None;
+                            self.ui
+                                .view(cx, ids!(login_qr_wrap))
+                                .set_visible(cx, false);
                         }
                         QrPollState::Confirmed(session) => {
                             self.state.auth.logged_in_name = Some(session.uname);
@@ -657,6 +715,9 @@ impl App {
                             self.state.auth.qr_challenge = None;
                             self.state.auth.error = None;
                             self.state.auth.qr_status_text = "登录成功".to_string();
+                            self.ui
+                                .view(cx, ids!(login_qr_wrap))
+                                .set_visible(cx, false);
                             self.close_overlay(cx);
                             self.sync_profile_ui(cx);
                             self.show_toast(cx, "账号已登录");
@@ -2143,6 +2204,7 @@ impl App {
         self.state.player.hold_2x = false;
         self.state.player.nested_root = None;
         self.state.player.nested_replies.clear();
+        self.state.player.danmaku_texts.clear();
         self.state.player.selected_part = 0;
         self.state.player.liked = false;
         self.state.player.coined = false;
@@ -2335,17 +2397,12 @@ impl App {
     }
 
     fn snap_search_hairline_accent(&mut self, cx: &mut Cx, active: bool) {
-        let col = if active {
-            palette::CYAN
-        } else {
-            palette::HAIRLINE_STRONG
-        };
-        let h = if active { 1.5 } else { 1.0 };
-        let mut line = self.ui.view(cx, ids!(search_hairline));
-        script_apply_eval!(cx, line, {
-            height: #(h)
-            draw_bg +: { color: #(col) }
-        });
+        self.ui
+            .view(cx, ids!(search_hairline_idle))
+            .set_visible(cx, !active);
+        self.ui
+            .view(cx, ids!(search_hairline_active))
+            .set_visible(cx, active);
     }
 
     fn sync_search_dock_visibility(&mut self, cx: &mut Cx) {
@@ -2456,13 +2513,7 @@ impl App {
             let is_on = ch == active;
             self.ui.view(cx, on_id).set_visible(cx, is_on);
             self.ui.view(cx, off_id).set_visible(cx, !is_on);
-            let bar_col = if is_on {
-                palette::CYAN
-            } else {
-                palette::TRANSPARENT
-            };
-            let mut bar = self.ui.view(cx, bar_id);
-            script_apply_eval!(cx, bar, { draw_bg +: { color: #(bar_col) } });
+            self.ui.view(cx, bar_id).set_visible(cx, is_on);
         }
     }
 
@@ -2496,15 +2547,9 @@ impl App {
             } else {
                 palette::TEXT_SUBTLE
             };
-            let bar_col = if is_on {
-                palette::CYAN
-            } else {
-                palette::TRANSPARENT
-            };
             let mut lbl = self.ui.label(cx, lbl_id);
             script_apply_eval!(cx, lbl, { draw_text +: { color: #(text_col) } });
-            let mut bar = self.ui.view(cx, bar_id);
-            script_apply_eval!(cx, bar, { draw_bg +: { color: #(bar_col) } });
+            self.ui.view(cx, bar_id).set_visible(cx, is_on);
         }
         self.ui
             .label(cx, ids!(library_empty_title))
@@ -2848,15 +2893,9 @@ impl App {
             } else {
                 palette::TEXT_SUBTLE
             };
-            let bar_col = if is_on {
-                palette::CYAN
-            } else {
-                palette::TRANSPARENT
-            };
             let mut l = self.ui.label(cx, lbl_id);
             script_apply_eval!(cx, l, { draw_text +: { color: #(txt_col) } });
-            let mut b = self.ui.view(cx, bar_id);
-            script_apply_eval!(cx, b, { draw_bg +: { color: #(bar_col) } });
+            self.ui.view(cx, bar_id).set_visible(cx, is_on);
         }
     }
 
@@ -2879,24 +2918,16 @@ impl App {
         } else {
             palette::TEXT_SUBTLE
         };
-        let i_bar = if intro {
-            palette::CYAN
-        } else {
-            palette::TRANSPARENT
-        };
-        let c_bar = if !intro {
-            palette::CYAN
-        } else {
-            palette::TRANSPARENT
-        };
         let mut il = self.ui.label(cx, ids!(p_tab_intro_label));
         let mut cl = self.ui.label(cx, ids!(p_tab_comments_label));
-        let mut ib = self.ui.view(cx, ids!(p_tab_intro_bar));
-        let mut cb = self.ui.view(cx, ids!(p_tab_comments_bar));
         script_apply_eval!(cx, il, { draw_text +: { color: #(i_col) } });
         script_apply_eval!(cx, cl, { draw_text +: { color: #(c_col) } });
-        script_apply_eval!(cx, ib, { draw_bg +: { color: #(i_bar) } });
-        script_apply_eval!(cx, cb, { draw_bg +: { color: #(c_bar) } });
+        self.ui
+            .view(cx, ids!(p_tab_intro_bar))
+            .set_visible(cx, intro);
+        self.ui
+            .view(cx, ids!(p_tab_comments_bar))
+            .set_visible(cx, !intro);
 
         let dm_on = self.state.player.danmaku_enabled;
         let dm_col = if dm_on {
@@ -2985,10 +3016,17 @@ impl App {
         let band_max_y = (min_y + (max_y - min_y) * f64::from(area_ratio.clamp(0.28, 1.0))).min(max_y);
         if let Some(engine) = &mut self.danmaku_engine {
             if let Ok(placements) = engine.step(self.state.player.playhead_ms) {
+                let real_texts = &self.state.player.danmaku_texts;
                 for p in placements.into_iter().take(5) {
-                    let idx = (p.id.saturating_sub(1) as usize) % DEFAULT_DANMAKU_TEXTS.len();
+                    let text = if !real_texts.is_empty() {
+                        let idx = (p.id.saturating_sub(1) as usize) % real_texts.len();
+                        truncate_display_width(&real_texts[idx], 26)
+                    } else {
+                        let idx = (p.id.saturating_sub(1) as usize) % DEFAULT_DANMAKU_TEXTS.len();
+                        DEFAULT_DANMAKU_TEXTS[idx].to_string()
+                    };
                     lines.push(DanmakuOverlayLine {
-                        text: DEFAULT_DANMAKU_TEXTS[idx].to_string(),
+                        text,
                         x: (p.x as f64).clamp(8.0, (self.state.viewport_width - 120.0).max(20.0)),
                         y: (p.y as f64).clamp(min_y, band_max_y),
                         color_rgb: p.color_rgb,
@@ -3106,15 +3144,9 @@ impl App {
             } else {
                 palette::TEXT_SUBTLE
             };
-            let bc = if on {
-                palette::CYAN
-            } else {
-                palette::TRANSPARENT
-            };
             let mut l = self.ui.label(cx, lbl_id);
             script_apply_eval!(cx, l, { draw_text +: { color: #(tc) } });
-            let mut b = self.ui.view(cx, bar_id);
-            script_apply_eval!(cx, b, { draw_bg +: { color: #(bc) } });
+            self.ui.view(cx, bar_id).set_visible(cx, on);
         }
 
         // Highlight active option labels across all 4 tabs.
@@ -3296,7 +3328,7 @@ impl App {
             self.ui
                 .label(cx, ids!(player_hud_label))
                 .set_text(cx, &self.state.player.hud_label);
-            let fill_w = (136.0 * self.state.player.hud_ratio.clamp(0.0, 1.0) as f64).max(2.0);
+            let fill_w = (176.0 * self.state.player.hud_ratio.clamp(0.0, 1.0) as f64).max(2.0);
             let mut fill = self.ui.view(cx, ids!(player_hud_fill));
             script_apply_eval!(cx, fill, { width: #(fill_w) });
         }

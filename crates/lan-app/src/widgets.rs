@@ -402,7 +402,7 @@ script_mod! {
 
                 title_line_1 := Label {
                     width: Fill
-                    height: 18
+                    height: 22
                     draw_text +: {
                         color: #xF3F5F8
                         text_style: mod.themes.lan_font_regular { font_size: 13.0 line_spacing: 1.1 }
@@ -412,8 +412,8 @@ script_mod! {
 
                 title_line_2 := Label {
                     width: Fill
-                    height: 18
-                    margin: Inset { top: 2 left: 0 right: 0 bottom: 0 }
+                    height: 22
+                    margin: Inset { top: 1 left: 0 right: 0 bottom: 0 }
                     draw_text +: {
                         color: #xF3F5F8
                         text_style: mod.themes.lan_font_regular { font_size: 13.0 line_spacing: 1.1 }
@@ -912,9 +912,9 @@ impl FeedList {
         }
 
         let units_per_line = if state.viewport_width <= 370.0 {
-            20
+            18
         } else {
-            22
+            20
         };
         let clean_title = strip_middle_dots(&card.title);
         let display_title = wrap_two_lines_cjk(&clean_title, units_per_line);

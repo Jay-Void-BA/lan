@@ -7,6 +7,7 @@ use makepad_widgets::*;
 
 mod app;
 mod bridge;
+mod qr_widget;
 mod state;
 mod theme;
 mod turnstile;
@@ -73,10 +74,10 @@ script_mod! {
                                         flow: Right
                                         align: Align { x: 0.0 y: 0.5 }
                                         margin: Inset { left: 16 right: 0 top: 0 bottom: 0 }
-                                        spacing: 32
+                                        spacing: 24
 
                                         pivot_discover := SolidView {
-                                            width: 78 height: Fit
+                                            width: 102 height: Fit
                                             padding: Inset { left: 0 right: 0 top: 2 bottom: 2 }
                                             align: Align { x: 0.0 y: 0.5 }
                                             show_bg: true new_batch: true draw_bg.color: #x00000000
@@ -100,7 +101,7 @@ script_mod! {
                                         }
 
                                         pivot_dynamic := SolidView {
-                                            width: 78 height: Fit
+                                            width: 102 height: Fit
                                             padding: Inset { left: 0 right: 0 top: 2 bottom: 2 }
                                             align: Align { x: 0.0 y: 0.5 }
                                             show_bg: true new_batch: true draw_bg.color: #x00000000
@@ -124,7 +125,7 @@ script_mod! {
                                         }
 
                                         pivot_library := SolidView {
-                                            width: 78 height: Fit
+                                            width: 102 height: Fit
                                             padding: Inset { left: 0 right: 0 top: 2 bottom: 2 }
                                             align: Align { x: 0.0 y: 0.5 }
                                             show_bg: true new_batch: true draw_bg.color: #x00000000
@@ -148,7 +149,7 @@ script_mod! {
                                         }
 
                                         pivot_profile := SolidView {
-                                            width: 78 height: Fit
+                                            width: 102 height: Fit
                                             padding: Inset { left: 0 right: 0 top: 2 bottom: 2 }
                                             align: Align { x: 0.0 y: 0.5 }
                                             show_bg: true new_batch: true draw_bg.color: #x00000000
@@ -202,8 +203,9 @@ script_mod! {
                                                 text: "推荐"
                                             }
                                         }
-                                        sub_recommend_bar := SolidView {
-                                            width: 28 height: 2.5 show_bg: true draw_bg.color: #x1BA1E2
+                                        View {
+                                            width: 28 height: 2.5
+                                            sub_recommend_bar := SolidView { width: Fill height: Fill show_bg: true draw_bg.color: #x1BA1E2 }
                                         }
                                     }
 
@@ -227,8 +229,9 @@ script_mod! {
                                                 text: "热门"
                                             }
                                         }
-                                        sub_popular_bar := SolidView {
-                                            width: 28 height: 2.5 show_bg: true draw_bg.color: #x00000000
+                                        View {
+                                            width: 28 height: 2.5
+                                            sub_popular_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
                                         }
                                     }
 
@@ -252,8 +255,9 @@ script_mod! {
                                                 text: "分区"
                                             }
                                         }
-                                        sub_partition_bar := SolidView {
-                                            width: 28 height: 2.5 show_bg: true draw_bg.color: #x00000000
+                                        View {
+                                            width: 28 height: 2.5
+                                            sub_partition_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
                                         }
                                     }
 
@@ -277,8 +281,9 @@ script_mod! {
                                                 text: "直播"
                                             }
                                         }
-                                        sub_live_bar := SolidView {
-                                            width: 28 height: 2.5 show_bg: true draw_bg.color: #x00000000
+                                        View {
+                                            width: 28 height: 2.5
+                                            sub_live_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
                                         }
                                     }
                                 }
@@ -410,7 +415,10 @@ script_mod! {
                                                     draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 13.5 } }
                                                     text: "历史"
                                                 }
-                                                seg_history_bar := SolidView { width: 28 height: 2.5 show_bg: true draw_bg.color: #x1BA1E2 }
+                                                View {
+                                                    width: 28 height: 2.5
+                                                    seg_history_bar := SolidView { width: Fill height: Fill show_bg: true draw_bg.color: #x1BA1E2 }
+                                                }
                                             }
 
                                             seg_bangumi := SolidView {
@@ -422,7 +430,10 @@ script_mod! {
                                                     draw_text +: { color: #x757B86 text_style: mod.themes.lan_font_regular { font_size: 13.5 } }
                                                     text: "追番"
                                                 }
-                                                seg_bangumi_bar := SolidView { width: 28 height: 2.5 show_bg: true draw_bg.color: #x00000000 }
+                                                View {
+                                                    width: 28 height: 2.5
+                                                    seg_bangumi_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
+                                                }
                                             }
 
                                             seg_favorites := SolidView {
@@ -434,7 +445,10 @@ script_mod! {
                                                     draw_text +: { color: #x757B86 text_style: mod.themes.lan_font_regular { font_size: 13.5 } }
                                                     text: "收藏"
                                                 }
-                                                seg_favorites_bar := SolidView { width: 28 height: 2.5 show_bg: true draw_bg.color: #x00000000 }
+                                                View {
+                                                    width: 28 height: 2.5
+                                                    seg_favorites_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
+                                                }
                                             }
 
                                             seg_offline := SolidView {
@@ -446,7 +460,10 @@ script_mod! {
                                                     draw_text +: { color: #x757B86 text_style: mod.themes.lan_font_regular { font_size: 13.5 } }
                                                     text: "离线"
                                                 }
-                                                seg_offline_bar := SolidView { width: 28 height: 2.5 show_bg: true draw_bg.color: #x00000000 }
+                                                View {
+                                                    width: 28 height: 2.5
+                                                    seg_offline_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
+                                                }
                                             }
                                         }
 
@@ -776,12 +793,25 @@ script_mod! {
                                             }
                                         }
 
-                                        // Single razor-sharp hairline (snaps to 1.5dp #x1BA1E2 on press/focus).
-                                        search_hairline := SolidView {
+                                        // Single razor-sharp hairline (swaps static bars via visibility, never color mutation).
+                                        View {
                                             width: Fill
-                                            height: 1
-                                            show_bg: true
-                                            draw_bg.color: #x575D68
+                                            height: 1.5
+                                            flow: Overlay
+
+                                            search_hairline_idle := SolidView {
+                                                width: Fill
+                                                height: 1
+                                                show_bg: true
+                                                draw_bg.color: #x575D68
+                                            }
+                                            search_hairline_active := SolidView {
+                                                width: Fill
+                                                height: 1.5
+                                                visible: false
+                                                show_bg: true
+                                                draw_bg.color: #x1BA1E2
+                                            }
                                         }
 
                                         // 24dp anti-mistouch home-indicator safe buffer.
@@ -1475,7 +1505,7 @@ script_mod! {
                                     visible: false
 
                                     SolidView {
-                                        width: 164
+                                        width: 204
                                         height: Fit
                                         flow: Down
                                         align: Align { x: 0.5 y: 0.5 }
@@ -1492,14 +1522,14 @@ script_mod! {
                                         }
 
                                         SolidView {
-                                            width: 136
+                                            width: 176
                                             height: 2
                                             flow: Right
                                             show_bg: true
                                             draw_bg.color: #xFFFFFF30
 
                                             player_hud_fill := SolidView {
-                                                width: 100
+                                                width: 126
                                                 height: 2
                                                 show_bg: true
                                                 draw_bg.color: #x1BA1E2
@@ -1679,7 +1709,10 @@ script_mod! {
                                         draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 13.5 } }
                                         text: "简介"
                                     }
-                                    p_tab_intro_bar := SolidView { width: 28 height: 2 show_bg: true draw_bg.color: #x1BA1E2 }
+                                    View {
+                                        width: 28 height: 2.5
+                                        p_tab_intro_bar := SolidView { width: Fill height: Fill show_bg: true draw_bg.color: #x1BA1E2 }
+                                    }
                                 }
 
                                 p_tab_comments := SolidView {
@@ -1701,7 +1734,10 @@ script_mod! {
                                             text: ""
                                         }
                                     }
-                                    p_tab_comments_bar := SolidView { width: 28 height: 2 show_bg: true draw_bg.color: #x00000000 }
+                                    View {
+                                        width: 28 height: 2.5
+                                        p_tab_comments_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
+                                    }
                                 }
 
                                 View { width: Fill height: 1 }
@@ -1915,7 +1951,10 @@ script_mod! {
                                                     draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 13.0 } }
                                                     text: "P1"
                                                 }
-                                                p_part_0_bar := SolidView { width: 22 height: 2 show_bg: true draw_bg.color: #x1BA1E2 }
+                                                View {
+                                                    width: 24 height: 2.5
+                                                    p_part_0_bar := SolidView { width: Fill height: Fill show_bg: true draw_bg.color: #x1BA1E2 }
+                                                }
                                             }
 
                                             p_part_1 := SolidView {
@@ -1925,7 +1964,10 @@ script_mod! {
                                                     draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.0 } }
                                                     text: "P2"
                                                 }
-                                                p_part_1_bar := SolidView { width: 22 height: 2 show_bg: true draw_bg.color: #x00000000 }
+                                                View {
+                                                    width: 24 height: 2.5
+                                                    p_part_1_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
+                                                }
                                             }
 
                                             p_part_2 := SolidView {
@@ -1935,7 +1977,10 @@ script_mod! {
                                                     draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.0 } }
                                                     text: "P3"
                                                 }
-                                                p_part_2_bar := SolidView { width: 22 height: 2 show_bg: true draw_bg.color: #x00000000 }
+                                                View {
+                                                    width: 24 height: 2.5
+                                                    p_part_2_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
+                                                }
                                             }
 
                                             p_part_3 := SolidView {
@@ -1945,7 +1990,10 @@ script_mod! {
                                                     draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.0 } }
                                                     text: "P4"
                                                 }
-                                                p_part_3_bar := SolidView { width: 22 height: 2 show_bg: true draw_bg.color: #x00000000 }
+                                                View {
+                                                    width: 24 height: 2.5
+                                                    p_part_3_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
+                                                }
                                             }
                                         }
 
@@ -2148,25 +2196,37 @@ script_mod! {
                                             width: Fit height: 34 flow: Down align: Align { x: 0.5 y: 1.0 } spacing: 5
                                             show_bg: true new_batch: true draw_bg.color: #x00000000
                                             l2_tab_playback_label := Label { width: Fit height: Fit draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 13.0 } } text: "播控" }
-                                            l2_tab_playback_bar := SolidView { width: 28 height: 2.5 show_bg: true draw_bg.color: #x1BA1E2 }
+                                            View {
+                                                width: 28 height: 2.5
+                                                l2_tab_playback_bar := SolidView { width: Fill height: Fill show_bg: true draw_bg.color: #x1BA1E2 }
+                                            }
                                         }
                                         l2_tab_danmaku := SolidView {
                                             width: Fit height: 34 flow: Down align: Align { x: 0.5 y: 1.0 } spacing: 5
                                             show_bg: true new_batch: true draw_bg.color: #x00000000
                                             l2_tab_danmaku_label := Label { width: Fit height: Fit draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.0 } } text: "弹幕" }
-                                            l2_tab_danmaku_bar := SolidView { width: 28 height: 2.5 show_bg: true draw_bg.color: #x00000000 }
+                                            View {
+                                                width: 28 height: 2.5
+                                                l2_tab_danmaku_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
+                                            }
                                         }
                                         l2_tab_quality := SolidView {
                                             width: Fit height: 34 flow: Down align: Align { x: 0.5 y: 1.0 } spacing: 5
                                             show_bg: true new_batch: true draw_bg.color: #x00000000
                                             l2_tab_quality_label := Label { width: Fit height: Fit draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.0 } } text: "画质与字幕" }
-                                            l2_tab_quality_bar := SolidView { width: 52 height: 2.5 show_bg: true draw_bg.color: #x00000000 }
+                                            View {
+                                                width: 52 height: 2.5
+                                                l2_tab_quality_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
+                                            }
                                         }
                                         l2_tab_tools := SolidView {
                                             width: Fit height: 34 flow: Down align: Align { x: 0.5 y: 1.0 } spacing: 5
                                             show_bg: true new_batch: true draw_bg.color: #x00000000
                                             l2_tab_tools_label := Label { width: Fit height: Fit draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.0 } } text: "工具" }
-                                            l2_tab_tools_bar := SolidView { width: 28 height: 2.5 show_bg: true draw_bg.color: #x00000000 }
+                                            View {
+                                                width: 28 height: 2.5
+                                                l2_tab_tools_bar := SolidView { width: Fill height: Fill visible: false show_bg: true draw_bg.color: #x1BA1E2 }
+                                            }
                                         }
                                     }
 
@@ -2743,6 +2803,18 @@ script_mod! {
                                     }
                                 }
 
+                                login_qr_wrap := View {
+                                    width: Fit
+                                    height: Fit
+                                    visible: false
+                                    margin: Inset { top: 4 bottom: 4 left: 0 right: 0 }
+
+                                    login_qr_view := mod.widgets.QrCodeView {
+                                        width: 188
+                                        height: 188
+                                    }
+                                }
+
                                 login_qr_status := Label {
                                     width: Fill height: Fit
                                     draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 12.5 line_spacing: 1.4 } }
@@ -2966,6 +3038,7 @@ impl AppMain for App {
         crate::makepad_widgets::script_mod(vm);
         crate::theme::script_mod(vm);
         crate::turnstile::script_mod(vm);
+        crate::qr_widget::script_mod(vm);
         crate::widgets::script_mod(vm);
         self::script_mod(vm)
     }

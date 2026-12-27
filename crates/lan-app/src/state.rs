@@ -245,6 +245,7 @@ pub struct PlayerState {
     pub followed: bool,
     pub selected_part: usize,
     pub danmaku_lines: Vec<DanmakuOverlayLine>,
+    pub danmaku_texts: Vec<String>,
     pub error: Option<String>,
     pub preview_pending_first_card: bool,
 }
@@ -299,6 +300,7 @@ impl Default for PlayerState {
             followed: false,
             selected_part: 0,
             danmaku_lines: Vec::new(),
+            danmaku_texts: Vec::new(),
             error: None,
             preview_pending_first_card: false,
         }
@@ -358,6 +360,7 @@ pub enum PreviewPage {
     Settings,
     Player,
     Search,
+    Login,
 }
 
 #[derive(Clone, Debug)]
@@ -380,6 +383,7 @@ impl PreviewConfig {
             Some("settings") => PreviewPage::Settings,
             Some("player") => PreviewPage::Player,
             Some("search") => PreviewPage::Search,
+            Some("login") => PreviewPage::Login,
             _ => PreviewPage::Discover,
         };
         let channel = match std::env::var("LAN_PREVIEW_CHANNEL").ok().as_deref() {

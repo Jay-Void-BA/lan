@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use bili_core::api::danmaku::{DanmakuClient, ParsedDanmaku};
 use bili_core::api::discover::{CoverImageData, DiscoverChannel, DiscoverClient, FeedCard};
 use bili_core::api::player::{CommentItem, CommentSortMode, PlayerClient, VideoDetail};
 use bili_core::api::search::{HotSearchWord, SearchClient};
@@ -91,6 +92,10 @@ pub enum CoreEvent {
     VideoDetailFailed {
         message: String,
     },
+    DanmakuLoaded {
+        cid: u64,
+        items: Vec<ParsedDanmaku>,
+    },
     CommentsLoaded {
         aid: u64,
         sort: CommentSortMode,
@@ -175,6 +180,9 @@ impl CoreBridge {
                     let player_client = api_http
                         .as_ref()
                         .map(|h| Arc::new(PlayerClient::new(h.clone())));
+                    let danmaku_client = api_http
+                        .as_ref()
+                        .map(|h| Arc::new(DanmakuClient::new(h.clone())));
                     let auth_service = api_http
                         .as_ref()
                         .map(|h| Arc::new(AuthService::new(h.clone())));
@@ -282,20 +290,40 @@ impl CoreBridge {
                                     SignalToUI::set_ui_signal();
                                     continue;
                                 };
+                                let dm_client = danmaku_client.as_ref().map(Arc::clone);
                                 let tx = event_tx.clone();
                                 tokio::spawn(async move {
                                     match player.fetch_video_detail(&bvid).await {
                                         Ok(detail) => {
+                                            let cid = detail.cid;
                                             let _ =
                                                 tx.send(CoreEvent::VideoDetailLoaded { detail });
+                                            SignalToUI::set_ui_signal();
+                                            if cid > 0 {
+                                                if let Some(dm) = dm_client {
+                                                    if let Ok(items) =
+                                                        dm.fetch_danmaku_list(cid).await
+                                                    {
+                                                        if !items.is_empty() {
+                                                            let _ = tx.send(
+                                                                CoreEvent::DanmakuLoaded {
+                                                                    cid,
+                                                                    items,
+                                                                },
+                                                            );
+                                                            SignalToUI::set_ui_signal();
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                         Err(err) => {
                                             let _ = tx.send(CoreEvent::VideoDetailFailed {
                                                 message: err.to_string(),
                                             });
+                                            SignalToUI::set_ui_signal();
                                         }
                                     }
-                                    SignalToUI::set_ui_signal();
                                 });
                             }
                             CoreCommand::LoadComments { aid, sort, page } => {

@@ -91,6 +91,7 @@ impl QrCodeView {
         Ok(())
     }
 
+    #[allow(dead_code)]
     pub fn clear(&mut self, cx: &mut Cx) {
         let img_ref = self.view.image(cx, ids!(qr_image));
         if let Some(mut img) = img_ref.borrow_mut() {
@@ -102,10 +103,12 @@ impl QrCodeView {
         self.view.redraw(cx);
     }
 
+    #[allow(dead_code)]
     pub fn current_url(&self) -> Option<&str> {
         self.current_url.as_deref()
     }
 
+    #[allow(dead_code)]
     pub fn matrix_size(&self) -> usize {
         self.matrix_size
     }

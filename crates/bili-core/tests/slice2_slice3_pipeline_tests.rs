@@ -344,8 +344,7 @@ async fn danmaku_xml_deflate_zig_engine_and_mask_pipeline() {
         .and(path("/huge.webmask"))
         .respond_with(
             ResponseTemplate::new(200)
-                .insert_header("content-length", (MAX_MASK_BYTES + 1).to_string().as_str())
-                .set_body_raw(vec![0u8; 4], "application/octet-stream"),
+                .set_body_raw(vec![0u8; MAX_MASK_BYTES + 1], "application/octet-stream"),
         )
         .mount(&server)
         .await;
