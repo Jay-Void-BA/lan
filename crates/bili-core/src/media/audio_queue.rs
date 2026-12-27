@@ -206,6 +206,7 @@ impl AudioQueueController {
     }
 
     /// Advances to the next track in the queue, returning it if available.
+    #[allow(clippy::should_implement_trait)]
     pub fn next(&mut self) -> Option<&AudioTrack> {
         let cur = self.current_index?;
         let next_idx = cur + 1;
