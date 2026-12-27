@@ -114,6 +114,9 @@ impl AccountCookieSession {
     }
 }
 
+/// Alias matching Slice 4/5 API signatures while preserving `AccountCookieSession`.
+pub type AccountSession = AccountCookieSession;
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountSummary {
     pub mid: u64,

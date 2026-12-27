@@ -31,6 +31,15 @@ pub enum CoreError {
     #[error("Authentication error: {0}")]
     Auth(String),
 
+    #[error("Authentication required")]
+    AuthRequired,
+
+    #[error("Invalid input: {0}")]
+    InvalidInput(String),
+
+    #[error("I/O error: {0}")]
+    Io(#[from] std::io::Error),
+
     #[error("Loopback proxy error: {0}")]
     Proxy(String),
 
@@ -42,6 +51,12 @@ pub enum CoreError {
 
     #[error("Danmaku error: {0}")]
     Danmaku(String),
+
+    #[error("Live codec error: {0}")]
+    LiveCodec(#[from] lan_zig_ffi::ZigError),
+
+    #[error("Offline cache error: {0}")]
+    Cache(String),
 }
 
 pub type BiliError = CoreError;

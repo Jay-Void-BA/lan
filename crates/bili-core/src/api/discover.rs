@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use reqwest::header::{COOKIE, ORIGIN, REFERER};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use url::Url;
 
@@ -19,8 +20,9 @@ const DEFAULT_PAGE_SIZE: u32 = 16;
 const MAX_COVER_WIDTH: u32 = 640;
 const BLUR_RADIUS: isize = 2;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum DiscoverChannel {
+    #[default]
     Recommend,
     Popular,
     Partition,

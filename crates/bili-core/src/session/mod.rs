@@ -9,5 +9,5 @@ pub use manager::{FrozenSession, SessionManager};
 pub use store::{FileCipherSessionStore, MemorySessionStore, SessionStore};
 pub use types::{
     storage_key_for_sessdata, AccessTokenPlatform, AccountCookieSession, AccountPurpose,
-    AccountSessionIdentity, AccountSummary, CookieMap, SessionVault, StoreError,
+    AccountSession, AccountSessionIdentity, AccountSummary, CookieMap, SessionVault, StoreError,
 };
