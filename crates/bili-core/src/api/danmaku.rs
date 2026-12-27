@@ -362,7 +362,14 @@ fn extract_attr_value<'a>(attrs: &'a str, name: &str) -> Option<&'a str> {
 fn normalize_mask_url(raw: &str) -> String {
     let trimmed = raw.trim();
     if let Some(rest) = trimmed.strip_prefix("http://") {
-        format!("https://{rest}")
+        if rest.starts_with("127.0.0.1")
+            || rest.starts_with("localhost")
+            || rest.starts_with("[::1]")
+        {
+            trimmed.to_string()
+        } else {
+            format!("https://{rest}")
+        }
     } else if trimmed.starts_with("//") {
         format!("https:{trimmed}")
     } else {

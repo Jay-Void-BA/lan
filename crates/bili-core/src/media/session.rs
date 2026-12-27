@@ -259,11 +259,11 @@ impl PlaybackSessionOrchestrator {
     ) -> Result<PlaybackSessionHandle, CoreError> {
         let playurl = self.player.fetch_playurl(bvid, cid, opts.preferred_qn).await?;
 
-        let mut video_stream_id = None;
+        let video_stream_id;
         let mut audio_stream_id = None;
-        let mut proxy_video_url = None;
+        let proxy_video_url;
         let mut proxy_audio_url = None;
-        let mut video_codec = String::new();
+        let video_codec;
         let mut audio_codec = String::new();
         let mut hls_master_manifest = None;
 

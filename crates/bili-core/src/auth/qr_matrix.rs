@@ -231,8 +231,8 @@ fn build_gf256_tables() -> ([u8; 512], [u8; 256]) {
     let mut exp = [0u8; 512];
     let mut log = [0u8; 256];
     let mut x: u16 = 1;
-    for i in 0..255usize {
-        exp[i] = x as u8;
+    for (i, slot) in exp.iter_mut().enumerate().take(255) {
+        *slot = x as u8;
         log[x as usize] = i as u8;
         x <<= 1;
         if x >= 256 {
