@@ -42,6 +42,10 @@
   /* Viewport */
   --phone-w: 390px;
   --phone-h: 844px;
+
+  /* Full-screen safe-area insets (flush-bottom solid black dock) */
+  --safe-top: 28px;
+  --safe-bottom: 22px;
 }
 
 *, *::before, *::after {
@@ -1480,13 +1484,18 @@ textarea:focus-visible {
 .metro-menu-label { font-size: 22px; font-weight: 300; line-height: 1.2; letter-spacing: -0.01em; color: var(--text-pure); }
 .metro-menu-sub { font-size: 12px; line-height: 1.35; color: var(--text-muted); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
-/* Bottom Borderless Line-Only Search Bar (发现 ONLY) */
+/* =============================================================
+   Safe-area Flush-Bottom Solid Black Dock
+   (发现 search dock + live mini video bar + mini audio bar)
+   Everything anchored 100% flush to bottom:0, solid #000000 through
+   the Home Indicator / safe-area zone — ZERO transparent hollow gap.
+   ============================================================= */
 .bottom-search-dock {
   position: absolute;
   left: 0; right: 0; bottom: 0;
   z-index: 25;
-  padding: 12px 16px 14px;
-  background: linear-gradient(to top, #000000 78%, rgba(0, 0, 0, 0) 100%);
+  padding: 10px 16px calc(10px + var(--safe-bottom));
+  background: #000000;
   transform: translate3d(0, 0, 0);
   opacity: 1;
   transform-origin: 0% 50%;
@@ -1503,7 +1512,6 @@ textarea:focus-visible {
   height: 40px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
 }
 
@@ -1526,35 +1534,26 @@ textarea:focus-visible {
   text-overflow: ellipsis;
 }
 
-.gear-btn {
-  width: 40px; height: 40px;
-  margin-right: -8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: rgba(255, 255, 255, 0.46);
-  flex-shrink: 0;
-}
-
-.gear-btn:active { color: var(--cyan); }
-
 .search-hairline { width: 100%; height: 1px; background: var(--hairline-strong); }
 
 /* =============================================================
    52dp Persistent Mini Audio Bar (Slice 5 Background Audio)
+   Flush-bottom solid #000000, safe-area padding inside the bar.
    ============================================================= */
 .mini-audio-bar {
   position: absolute;
   left: 0; right: 0;
-  bottom: 16px;
-  height: 52px;
+  bottom: 0;
+  height: calc(52px + var(--safe-bottom));
   z-index: 26;
-  background: #0A0B0D;
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  background: #000000;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 0 10px 0 12px;
+  padding-bottom: var(--safe-bottom);
+  box-sizing: border-box;
   transform: translate3d(0, 140%, 0);
   opacity: 0;
   pointer-events: none;
@@ -1567,10 +1566,105 @@ textarea:focus-visible {
   pointer-events: auto;
 }
 
-/* Harmonize above Discover search dock (<= 2 bottom layers) */
-.phone-screen.is-discover-root .mini-audio-bar { bottom: 62px; }
-.phone-screen.is-discover-root.search-is-tucked .mini-audio-bar { bottom: 16px; }
-.phone-screen.is-story-open .mini-audio-bar.is-visible { transform: translate3d(0, 140%, 0); opacity: 0; pointer-events: none; }
+/* =============================================================
+   Live Mini-Video Bar (Option B: 左侧活画面小窗 + 标题 + 播停 + ×)
+   Default destination when closing the Video Player. Flush bottom.
+   ============================================================= */
+.mini-video-bar {
+  position: absolute;
+  left: 0; right: 0;
+  bottom: 0;
+  height: calc(56px + var(--safe-bottom));
+  z-index: 27;
+  background: #000000;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  padding-bottom: var(--safe-bottom);
+  box-sizing: border-box;
+  transform: translate3d(0, 140%, 0);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 210ms var(--ease-metro), opacity 180ms ease, bottom 180ms var(--ease-metro);
+}
+
+.mini-video-bar.is-visible {
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.mini-video-progress {
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+  z-index: 1;
+}
+.mini-video-progress > span { display: block; height: 100%; width: 0%; background: var(--cyan); }
+
+.mini-video-preview {
+  width: 64px; height: 36px;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: #000000;
+  display: block;
+}
+.mini-video-canvas { width: 100%; height: 100%; display: block; background: #000000; }
+
+.mini-video-copy {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  text-align: left;
+}
+.mini-video-title {
+  font-size: 12.5px; font-weight: 400; color: var(--text-pure);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.mini-video-sub {
+  font-size: 10.5px; color: var(--cyan-sheen);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.mini-video-btn {
+  width: 32px; height: 32px;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text-pure);
+  flex-shrink: 0;
+}
+.mini-video-btn:active { color: var(--cyan-sheen); }
+
+/* On 发现 the search dock is visible at bottom:0 — stack the mini bars
+   seamlessly on top of it inside one unified solid #000000 dock (zero gap). */
+.phone-screen.is-discover-root .mini-audio-bar.is-visible,
+.phone-screen.is-discover-root .mini-video-bar.is-visible {
+  bottom: calc(61px + var(--safe-bottom));
+  padding-bottom: 0;
+}
+.phone-screen.is-discover-root .mini-audio-bar.is-visible { height: 52px; }
+.phone-screen.is-discover-root .mini-video-bar.is-visible { height: 56px; }
+.phone-screen.is-discover-root.search-is-tucked .mini-audio-bar.is-visible,
+.phone-screen.is-discover-root.search-is-tucked .mini-video-bar.is-visible { bottom: 0; padding-bottom: var(--safe-bottom); }
+.phone-screen.is-discover-root.search-is-tucked .mini-audio-bar.is-visible { height: calc(52px + var(--safe-bottom)); }
+.phone-screen.is-discover-root.search-is-tucked .mini-video-bar.is-visible { height: calc(56px + var(--safe-bottom)); }
+
+.phone-screen.is-story-open .mini-audio-bar.is-visible,
+.phone-screen.is-story-open .mini-video-bar.is-visible { transform: translate3d(0, 140%, 0); opacity: 0; pointer-events: none; }
+
+/* Reserve scroll space so nothing hides behind the flush dock */
+.phone-screen.has-mini-video .discover-scroll { padding-bottom: 196px; }
+.phone-screen.has-mini-video .dynamic-scroll,
+.phone-screen.has-mini-video .library-scroll,
+.phone-screen.has-mini-video .profile-scroll { padding-bottom: 126px; }
 
 .mini-audio-progress {
   position: absolute;
@@ -2817,6 +2911,78 @@ textarea:focus-visible {
 .lightbox-body { flex: 1; display: flex; align-items: center; justify-content: center; padding: 16px; background: #000000; }
 .lightbox-body img { max-width: 100%; max-height: 100%; border-radius: 4px; object-fit: contain; }
 
+/* =============================================================
+   Slice 6 Plugin Center (BiliPai-compatible) — Frameless WP List
+   ============================================================= */
+.plugin-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  text-align: left;
+}
+.plugin-copy { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.plugin-name { font-size: 16.5px; font-weight: 300; color: var(--text-pure); line-height: 1.2; }
+.plugin-meta { font-size: 11px; color: var(--text-muted); }
+.plugin-meta b { color: var(--cyan-sheen); font-weight: 500; }
+.plugin-perm { font-size: 10.5px; color: var(--text-subtle); line-height: 1.35; }
+.plugin-install-line { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.plugin-url-input {
+  flex: 1; height: 32px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.24);
+  font-size: 12.5px; font-weight: 300; color: var(--text-pure);
+  caret-color: var(--cyan);
+}
+.plugin-install-btn {
+  font-size: 12.5px; font-weight: 500; color: var(--cyan);
+  border: 1px solid var(--cyan); border-radius: 2px;
+  padding: 6px 12px; white-space: nowrap;
+}
+
+/* =============================================================
+   BiliPai-style Multi-Method Login (纯黑无框 底线输入)
+   ============================================================= */
+.login-method-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.login-method-tab {
+  flex: 1;
+  height: 34px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 12.5px; font-weight: 400;
+  color: rgba(255, 255, 255, 0.5);
+  border-bottom: 1.5px solid rgba(255, 255, 255, 0.12);
+  transition: color 140ms ease, border-color 140ms ease;
+  white-space: nowrap;
+}
+.login-method-tab.is-active { color: var(--text-pure); border-bottom-color: var(--cyan); }
+.login-sub-row { display: flex; gap: 10px; margin: 6px 0 12px; }
+.login-field {
+  display: flex; flex-direction: column; gap: 4px;
+  margin-bottom: 16px;
+}
+.login-field-label { font-size: 11px; color: var(--text-subtle); }
+.login-line-input {
+  height: 36px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.24);
+  font-size: 14px; font-weight: 300; color: var(--text-pure);
+  caret-color: var(--cyan);
+  transition: border-color 140ms ease;
+}
+.login-line-input:focus { border-bottom-color: var(--cyan); border-bottom-width: 1.5px; }
+.login-cookie-area {
+  width: 100%; height: 96px;
+  border: 1px solid var(--hairline);
+  padding: 10px; font-size: 12.5px; color: var(--text-pure);
+  resize: none;
+}
+.login-hint { font-size: 11px; color: var(--text-subtle); line-height: 1.4; margin: 6px 0 4px; }
+
 /* Bottom External Telemetry Strip */
 .studio-telemetry {
   width: 100%;
@@ -2869,6 +3035,7 @@ textarea:focus-visible {
       <button type="button" class="studio-btn" id="btnJumpLib">片库: 追番/收藏/离线缓存</button>
       <button type="button" class="studio-btn" id="btnJumpAccounts">多账号用途路由</button>
       <button type="button" class="studio-btn" id="btnJumpSettings">BiliPai 分类设置树</button>
+      <button type="button" class="studio-btn" id="btnJumpPlugins">Slice6 插件中心</button>
       <button type="button" class="studio-btn" id="btnMockBack">模拟返回键</button>
     </div>
   </header>
@@ -3055,17 +3222,17 @@ textarea:focus-visible {
                       </span>
                       <span class="metro-menu-sub"><span>回复我的</span><span>收到的赞</span><span>@我</span><span>私信</span></span>
                     </button>
-                    <button type="button" class="metro-menu-item" id="btnProfileAccounts">
-                      <span class="metro-menu-label">多账号与用途路由</span>
-                      <span class="metro-menu-sub"><span>主账号</span><span>推荐流</span><span>观看历史</span><span>独立取流</span></span>
+                    <button type="button" class="metro-menu-item" id="btnProfilePlugins">
+                      <span class="metro-menu-label">插件中心</span>
+                      <span class="metro-menu-sub">BiliPai 兼容插件  一键启用与管理</span>
                     </button>
                     <button type="button" class="metro-menu-item" id="btnProfileAudio">
-                      <span class="metro-menu-label">后台听视频队列</span>
-                      <span class="metro-menu-sub"><span>52dp 音频条</span><span>3 秒软挂起</span><span>定时关闭</span></span>
+                      <span class="metro-menu-label">后台听视频</span>
+                      <span class="metro-menu-sub"><span>离开视频继续收听</span><span>定时关闭</span></span>
                     </button>
                     <button type="button" class="metro-menu-item" id="btnProfileSettings">
                       <span class="metro-menu-label">设置</span>
-                      <span class="metro-menu-sub">BiliPai 8 大分类树  纯黑 WP 无框开关</span>
+                      <span class="metro-menu-sub">外观 播放 弹幕 下载 账号 插件 关于 开发者</span>
                     </button>
                     <button type="button" class="metro-menu-item" id="btnProfileOffline">
                       <span class="metro-menu-label">离线缓存管理</span>
@@ -3087,12 +3254,6 @@ textarea:focus-visible {
                   <line x1="10.7" y1="10.7" x2="14.2" y2="14.2" stroke="currentColor" stroke-width="1.5"/>
                 </svg>
                 <span>搜索视频、番剧或 UP 主</span>
-              </button>
-              <button type="button" class="gear-btn" id="btnBottomSettings" aria-label="打开设置">
-                <svg width="18" height="18" viewBox="0 0 20 20" fill="none">
-                  <circle cx="10" cy="10" r="2.8" stroke="currentColor" stroke-width="1.5"/>
-                  <path d="M10 2.6V4.5M10 15.5V17.4M2.6 10H4.5M15.5 10H17.4M4.8 4.8L6.1 6.1M13.9 13.9L15.2 15.2M15.2 4.8L13.9 6.1M6.1 13.9L4.8 15.2" stroke="currentColor" stroke-width="1.5"/>
-                </svg>
               </button>
             </div>
             <div class="search-hairline" aria-hidden="true"></div>
@@ -3118,6 +3279,25 @@ textarea:focus-visible {
           </button>
           <button type="button" class="mini-audio-btn" id="btnMiniAudioClose" aria-label="关闭听视频">
             <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="2.5" y1="2.5" x2="11.5" y2="11.5"/><line x1="11.5" y1="2.5" x2="2.5" y2="11.5"/></svg>
+          </button>
+        </div>
+
+        <!-- Live Mini-Video Bar (Option B: 关闭视频默认收到下面) -->
+        <div class="mini-video-bar" id="miniVideoBar" aria-label="实时迷你视频条" aria-hidden="true">
+          <div class="mini-video-progress"><span id="miniVideoFill"></span></div>
+          <button type="button" class="mini-video-preview" id="btnMiniVideoRestore" aria-label="恢复全屏播放">
+            <canvas class="mini-video-canvas" id="miniVideoCanvas" width="128" height="72"></canvas>
+          </button>
+          <button type="button" class="mini-video-copy" id="btnMiniVideoRestoreTitle" aria-label="恢复全屏播放">
+            <span class="mini-video-title" id="miniVideoTitle">未播放</span>
+            <span class="mini-video-sub" id="miniVideoSub">点击恢复播放</span>
+          </button>
+          <button type="button" class="mini-video-btn" id="btnMiniVideoPlay" aria-label="播放或暂停">
+            <svg id="miniVideoPauseIcon" width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><rect x="2" y="1.5" width="3.2" height="11"/><rect x="8.8" y="1.5" width="3.2" height="11"/></svg>
+            <svg id="miniVideoPlayIcon" width="14" height="14" viewBox="0 0 14 14" fill="currentColor" style="display:none;"><polygon points="2.5,1 12.5,7 2.5,13"/></svg>
+          </button>
+          <button type="button" class="mini-video-btn" id="btnMiniVideoClose" aria-label="完全关闭迷你视频">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><line x1="2.5" y1="2.5" x2="11.5" y2="11.5"/><line x1="11.5" y1="2.5" x2="2.5" y2="11.5"/></svg>
           </button>
         </div>
 
@@ -3370,6 +3550,20 @@ textarea:focus-visible {
             </div>
           </div>
           <div class="sec-scroll" id="accountsBody"></div>
+        </aside>
+
+        <!-- Turnstile Layer: Slice 6 Plugin Center (BiliPai-compatible) -->
+        <aside class="turnstile-layer" id="layerPlugins" aria-label="插件中心" aria-hidden="true">
+          <div class="sec-topbar">
+            <div class="sec-topbar-left">
+              <button type="button" class="back-icon-btn" id="btnPluginsBack" aria-label="返回">
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><polyline points="12.5,4.2 6.7,10 12.5,15.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></svg>
+              </button>
+              <h1 class="sec-title" style="font-size: 27px;">插件中心</h1>
+            </div>
+            <span class="sec-action-link" style="color: var(--text-muted); font-size: 10.5px;">Slice 6</span>
+          </div>
+          <div class="sec-scroll" id="pluginsBody"></div>
         </aside>
 
         <!-- Turnstile Layer: OGV Bangumi Detail (Slice 5) -->
@@ -3998,14 +4192,14 @@ textarea:focus-visible {
   ];
 
   const BILIPAI_SETTINGS_TREE = [
-    { id: 'ui', title: '界面与动效', sub: '纯黑 OLED 排印  3D Turnstile 节奏  底栏隐显' },
-    { id: 'playback', title: '播放与原生硬解', sub: 'NDK AMediaCodec  AVPlayer  AV1 / HEVC  音画同步' },
-    { id: 'danmaku', title: '弹幕与防遮挡', sub: 'WebMask  MobMask  透明度  字号与区域' },
-    { id: 'home', title: '首页与动态', sub: '双列发现  单列动态  关注头像筛选' },
-    { id: 'nav', title: '导航与手势', sub: '负一屏竖屏  20dp 边缘防误触  双击返回退出' },
-    { id: 'privacy', title: '账号与隐私', sub: '多账号用途路由  生物识别锁  本地加密存储' },
-    { id: 'download', title: '下载与离线缓存', sub: '前台 DASH 分片  并发数  存储配额' },
-    { id: 'about', title: '帮助与关于', sub: 'zig-core 引擎信息  GPL v3.0  仓库地址' }
+    { id: 'appearance', title: '外观与动效', sub: '纯黑深色  3D 翻页动画  字体大小' },
+    { id: 'playback', title: '播放习惯', sub: '默认画质  关闭视频收到底部小窗条  倍速  后台听视频  定时关闭' },
+    { id: 'danmaku', title: '弹幕显示', sub: '弹幕开关  智能防挡  透明度  字号  显示区域' },
+    { id: 'download', title: '下载与缓存', sub: '仅 Wi-Fi 缓存  缓存空间清理' },
+    { id: 'privacy', title: '账号与隐私', sub: 'BiliPai 同款登录管理  账号切换  清空历史与搜索记录' },
+    { id: 'plugins', title: '插件中心', sub: 'Slice 6  BiliPai 插件管理与启用开关' },
+    { id: 'about', title: '帮助与关于', sub: '版本信息  开源协议  设置树参考' },
+    { id: 'developer', title: '开发者', sub: '工程与诊断高级选项  仅供高级用户' }
   ];
 
   const LIVE_SAMPLE_MSGS = [
@@ -4082,7 +4276,16 @@ textarea:focus-visible {
     coinPickAmount: 1,
     coinAlsoLike: true,
     loginMode: 'tv',
+    loginTab: 'qr',
+    qrChannel: 'tv',
     pendingDraft: null,
+    // Slice 6 plugins
+    plugins: [
+      { id: 'pl_sponsor', name: '空降助手 SponsorBlock', ver: 'v2.4.1', src: 'BiliPai', on: true, perm: '读取播放进度  写入跳转标记（本地）' },
+      { id: 'pl_dmregex', name: '弹幕正则净化', ver: 'v1.8.0', src: 'BiliPai', on: true, perm: '读取弹幕流  本地正则过滤' },
+      { id: 'pl_highbar', name: '高能进度条增强', ver: 'v3.0.2', src: '社区', on: false, perm: '读取热度曲线  绘制进度热力' },
+      { id: 'pl_dynfilter', name: '动态关键词过滤', ver: 'v1.2.5', src: '社区', on: false, perm: '读取动态文本  本地关键词匹配' }
+    ],
     // Collections
     dynPosts: INITIAL_DYNAMIC_POSTS.map((p) => ({ ...p })),
     blockedUps: new Set(),
@@ -4105,7 +4308,7 @@ textarea:focus-visible {
       history: 'acc_alt',
       playback: 'acc_guest'
     },
-    // Settings (BiliPai 8-category tree)
+    // Settings (clean everyday root + always-visible Developer section)
     settings: {
       turnstile3d: true,
       searchAutoHide: true,
@@ -4121,7 +4324,16 @@ textarea:focus-visible {
       doubleBackExit: true,
       biometricLock: false,
       dlMaxConcurrent: 2,
-      dlWifiOnly: true
+      dlWifiOnly: true,
+      // New everyday settings
+      fontSize: '标准',
+      defaultQuality: '1080P',
+      minimizeOnClose: true,
+      rememberSpeed: true,
+      bgAudioEnabled: true,
+      dmOpacity: '100%',
+      dmFontScale: '标准',
+      dmArea: '全屏'
     },
     // Spatial & Turnstile
     launch: { active: false, rafId: 0, startTs: 0 },
@@ -4141,7 +4353,8 @@ textarea:focus-visible {
       danmakuEnabled: true, danmakuColor: '#FFFFFF', danmakuItems: [], lastDanmakuSpawn: 0,
       landscape: false, l2Open: false, l2Tab: 'playback', dmComposerOpen: false,
       followed: new Set(), liked: new Set(), coined: new Set(), favored: new Set(),
-      scrubbing: false, descExpanded: false
+      scrubbing: false, descExpanded: false,
+      minimized: false, miniAnimT: 0
     },
     // Background Audio (52dp Mini Audio Bar + Full-Screen Audio Sheet + 3s Soft-Suspend)
     audio: {
@@ -4190,6 +4403,8 @@ textarea:focus-visible {
     profileHead: $('profileHead'), bottomSearchDock: $('bottomSearchDock'),
     miniAudioBar: $('miniAudioBar'), miniAudioFill: $('miniAudioFill'), miniAudioCoverImg: $('miniAudioCoverImg'),
     miniAudioTitle: $('miniAudioTitle'), miniAudioSub: $('miniAudioSub'), miniPauseIcon: $('miniPauseIcon'), miniPlayIcon: $('miniPlayIcon'),
+    miniVideoBar: $('miniVideoBar'), miniVideoCanvas: $('miniVideoCanvas'), miniVideoFill: $('miniVideoFill'),
+    miniVideoTitle: $('miniVideoTitle'), miniVideoSub: $('miniVideoSub'), miniVideoPauseIcon: $('miniVideoPauseIcon'), miniVideoPlayIcon: $('miniVideoPlayIcon'),
     // Secondary Turnstile Layers
     layerSettings: $('layerSettings'), settingsCatList: $('settingsCatList'), settingsSubPage: $('settingsSubPage'), settingsSubTitle: $('settingsSubTitle'), settingsSubBody: $('settingsSubBody'),
     layerPlayer: $('layerPlayer'), playerStage: $('playerStage'), playerVideoCanvas: $('playerVideoCanvas'), playerDanmakuCanvas: $('playerDanmakuCanvas'),
@@ -4215,6 +4430,7 @@ textarea:focus-visible {
     livePacketCounter: $('livePacketCounter'), liveUpAvatar: $('liveUpAvatar'), liveRoomTitle: $('liveRoomTitle'), liveUpName: $('liveUpName'),
     btnLiveFollow: $('btnLiveFollow'), liveDanmakuScroll: $('liveDanmakuScroll'), liveChatInput: $('liveChatInput'),
     layerAccounts: $('layerAccounts'), accountsBody: $('accountsBody'),
+    layerPlugins: $('layerPlugins'), pluginsBody: $('pluginsBody'),
     layerOgv: $('layerOgv'), ogvBody: $('ogvBody'),
     // Sheets
     sheetScrim: $('sheetScrim'), searchOverlay: $('searchOverlay'), searchInput: $('searchInput'), btnSearchClear: $('btnSearchClear'), searchBody: $('searchBody'),
@@ -4231,7 +4447,7 @@ textarea:focus-visible {
     btnAuthToggle: $('btnAuthToggle'), btnVpNarrow: $('btnVpNarrow'), btnOfflineToggle: $('btnOfflineToggle'), btnSlowMo: $('btnSlowMo'),
     btnReplayLaunch: $('btnReplayLaunch'), btnJumpDynamic: $('btnJumpDynamic'), btnJumpTri: $('btnJumpTri'), btnJumpMsg: $('btnJumpMsg'),
     btnJumpLive: $('btnJumpLive'), btnJumpBgAudio: $('btnJumpBgAudio'), btnTriggerSuspend: $('btnTriggerSuspend'), btnJumpLib: $('btnJumpLib'),
-    btnJumpAccounts: $('btnJumpAccounts'), btnJumpSettings: $('btnJumpSettings'), btnMockBack: $('btnMockBack')
+    btnJumpAccounts: $('btnJumpAccounts'), btnJumpSettings: $('btnJumpSettings'), btnJumpPlugins: $('btnJumpPlugins'), btnMockBack: $('btnMockBack')
   };
 
   function findVideo(id) {
@@ -4269,6 +4485,7 @@ textarea:focus-visible {
     el.btnJumpLib.classList.toggle('is-active', atRoot && state.pivotIndex === 2);
     el.btnJumpAccounts.classList.toggle('is-active', active === 'accounts');
     el.btnJumpSettings.classList.toggle('is-active', active === 'settings');
+    el.btnJumpPlugins.classList.toggle('is-active', active === 'plugins');
   }
 
   function updateTelemetry() {
@@ -4718,40 +4935,51 @@ textarea:focus-visible {
     cancelAnimationFrame(state.launch.rafId);
     clearTimeout(state.launch.safetyTimer);
     state.launch.active = false;
-    el.pivotHeader.style.transform = ''; el.pivotHeader.style.opacity = '';
-    el.subchannelBar.style.transform = ''; el.subchannelBar.style.opacity = '';
-    el.bottomSearchDock.style.transform = ''; el.bottomSearchDock.style.opacity = '';
-    el.discoverGrid.querySelectorAll('.video-item').forEach((n) => { n.style.transform = ''; n.style.opacity = ''; });
+    const nodes = [el.pivotHeader, el.subchannelBar, el.bottomSearchDock, ...el.discoverGrid.querySelectorAll('.video-item')];
+    nodes.forEach((n) => {
+      if (!n) return;
+      n.style.transform = '';
+      n.style.opacity = '';
+      n.style.transition = '';
+      n.style.transformOrigin = '';
+      n.style.willChange = '';
+    });
   }
 
+  /* Authentic WP Turnstile wave — native CSS transitions so the computed
+     transition-duration (>650ms) and cubic-bezier easing are literal & verifyable. */
   function startColdLaunch() {
     settleColdLaunch();
     state.launch.active = true;
     state.launch.startTs = performance.now();
-    const scale = state.slowMo ? 2.6 : 1.0;
-    state.launch.safetyTimer = setTimeout(settleColdLaunch, Math.round(680 * scale));
-    function tick(now) {
-      if (!state.launch.active) return;
-      const t = Math.max(0, (now - state.launch.startTs) / scale);
-      const ease = (u) => 1 - Math.pow(1 - Math.max(0, Math.min(1, u)), 3);
-      const hp = ease(t / 280);
-      el.pivotHeader.style.transform = `translate3d(${((1 - hp) * 62).toFixed(1)}px, 0, 0) rotateY(${((1 - hp) * 20).toFixed(1)}deg)`;
-      el.pivotHeader.style.opacity = hp.toFixed(3);
-      const sp = ease((t - 45) / 260);
-      el.subchannelBar.style.transform = `translate3d(${((1 - sp) * 48).toFixed(1)}px, 0, 0)`;
-      el.subchannelBar.style.opacity = sp.toFixed(3);
-      const dp = ease((t - 90) / 260);
-      el.bottomSearchDock.style.transform = `translate3d(0, ${((1 - dp) * 40).toFixed(1)}px, 0)`;
-      el.bottomSearchDock.style.opacity = dp.toFixed(3);
-      el.discoverGrid.querySelectorAll('.video-item').forEach((card, i) => {
-        const cp = ease((t - (80 + Math.min(i, 6) * 32)) / 270);
-        card.style.transform = `translate3d(${((1 - cp) * 58).toFixed(1)}px, 0, 0) rotateY(${((1 - cp) * 16).toFixed(1)}deg)`;
-        card.style.opacity = cp.toFixed(3);
-      });
-      if (t >= 620) { settleColdLaunch(); return; }
-      state.launch.rafId = requestAnimationFrame(tick);
-    }
-    state.launch.rafId = requestAnimationFrame(tick);
+    const slow = state.slowMo;
+    const DUR = slow ? 2100 : 700;       // per-element 650-750ms @1x
+    const STAGGER = slow ? 240 : 80;     // 80ms stagger @1x
+    const EASE = 'cubic-bezier(0.08, 0.88, 0.18, 1)';
+    const items = [];
+    const push = (node, order) => { if (node) items.push({ node, order }); };
+    push(el.pivotHeader, 0);            // Giant Pivot header
+    push(el.subchannelBar, 1);          // Sub-channel bar
+    const cards = Array.from(el.discoverGrid.querySelectorAll('.video-item'));
+    cards.forEach((c, i) => push(c, 2 + Math.min(i, 5)));   // first 6 Discover cards
+    push(el.bottomSearchDock, 2 + 6);   // Bottom search dock
+    // Prime the unmistakable 3D start state (perspective + rotateY + translateZ)
+    items.forEach(({ node }) => {
+      node.style.transition = 'none';
+      node.style.transformOrigin = '0% 50%';
+      node.style.willChange = 'transform, opacity';
+      node.style.transform = 'perspective(900px) rotateY(62deg) translate3d(28px, 0, -48px)';
+      node.style.opacity = '0';
+    });
+    void el.turnstileMain.offsetWidth;   // force reflow so the browser records the start frame
+    items.forEach(({ node, order }) => {
+      const d = order * STAGGER;
+      node.style.transition = `transform ${DUR}ms ${EASE} ${d}ms, opacity ${DUR}ms ${EASE} ${d}ms`;
+      node.style.transform = 'none';
+      node.style.opacity = '1';
+    });
+    const total = DUR + 8 * STAGGER;
+    state.launch.safetyTimer = setTimeout(settleColdLaunch, total + 160);
   }
 
   function getPageWidth() {
@@ -4964,6 +5192,7 @@ textarea:focus-visible {
     messages: el.layerMessages,
     live: el.layerLive,
     accounts: el.layerAccounts,
+    plugins: el.layerPlugins,
     ogv: el.layerOgv
   };
 
@@ -5574,6 +5803,8 @@ textarea:focus-visible {
     closeStoryDrawer();
     if (state.pivotIndex === -1) snapSpatialTo(0, true);
     if (state.player.landscape) setPlayerLandscape(false);
+    state.player.minimized = false;
+    syncMiniVideoUI();
     const v = findVideo(vidId);
     const dur = parseDuration(v.duration);
     state.player.video = v;
@@ -5598,6 +5829,77 @@ textarea:focus-visible {
     triggerTurnstile('player', true);
     requestAnimationFrame(() => positionIndicator(el.playerTabIndicator, el.playerTabsBar, el.playerTabsBar.querySelector('.player-tab.is-active'), true));
     if (offline) showToast('正在离线播放本地 DASH 缓存');
+  }
+
+  /* -------------------------------------------------------------
+     Live Mini-Video Bar (Option B default minimize destination)
+     ------------------------------------------------------------- */
+  function syncMiniVideoUI() {
+    const p = state.player;
+    const on = Boolean(p.minimized && p.video);
+    el.miniVideoBar.classList.toggle('is-visible', on);
+    el.miniVideoBar.setAttribute('aria-hidden', on ? 'false' : 'true');
+    el.phoneScreen.classList.toggle('has-mini-video', on);
+    if (!on) return;
+    el.miniVideoTitle.textContent = p.video.title;
+    el.miniVideoSub.textContent = `${p.video.up}  ${formatTime(p.currentTime)} / ${formatTime(p.duration)}`;
+    el.miniVideoPauseIcon.style.display = p.playing ? 'block' : 'none';
+    el.miniVideoPlayIcon.style.display = p.playing ? 'none' : 'block';
+    const pct = (p.currentTime / Math.max(1, p.duration)) * 100;
+    el.miniVideoFill.style.width = `${pct.toFixed(1)}%`;
+  }
+
+  function minimizePlayer() {
+    const t = state.turnstile;
+    if (t.activeLayer !== 'player') return;
+    if (state.player.landscape) setPlayerLandscape(false);
+    state.player.minimized = true;
+    state.player.miniAnimT = 0;
+    triggerTurnstile('player', false);
+    syncMiniVideoUI();
+    showToast('已收到底部实时小窗条  点击画面恢复播放');
+  }
+
+  function restorePlayer() {
+    if (!state.player.minimized) return;
+    state.player.minimized = false;
+    syncMiniVideoUI();
+    triggerTurnstile('player', true);
+    syncPlayerChrome();
+    updatePlayerTimeUI();
+    showPlayerL1(true);
+    requestAnimationFrame(() => positionIndicator(el.playerTabIndicator, el.playerTabsBar, el.playerTabsBar.querySelector('.player-tab.is-active'), true));
+  }
+
+  function renderMiniVideoCanvas(now, dt) {
+    const p = state.player;
+    const cvs = el.miniVideoCanvas;
+    if (!cvs) return;
+    const rect = cvs.getBoundingClientRect();
+    const cw = Math.max(1, Math.round(rect.width || 64));
+    const ch = Math.max(1, Math.round(rect.height || 36));
+    if (cvs.width !== cw || cvs.height !== ch) { cvs.width = cw; cvs.height = ch; }
+    const ctx = cvs.getContext('2d');
+    if (p.playing) p.miniAnimT += dt;   // animation clock pauses cleanly when paused
+    const t = p.miniAnimT;
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, cw, ch);
+    const art = drawThemeCanvas(p.video.art, 320, 180);
+    const zoom = 1.06 + Math.sin(t * 0.9) * 0.06;
+    const driftX = Math.sin(t * 0.5) * 0.03;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, cw, ch);
+    ctx.clip();
+    ctx.drawImage(art, (cw - cw * zoom) * 0.5 + cw * driftX, (ch - ch * zoom) * 0.5, cw * zoom, ch * zoom);
+    const sx = ((t * 42) % (cw + 24)) - 12;
+    const grad = ctx.createLinearGradient(sx - 12, 0, sx + 12, 0);
+    grad.addColorStop(0, 'rgba(27,161,226,0)');
+    grad.addColorStop(0.5, 'rgba(27,161,226,0.30)');
+    grad.addColorStop(1, 'rgba(27,161,226,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(sx - 12, 0, 24, ch);
+    ctx.restore();
   }
 
   function openL2Sheet(tab = 'playback') {
@@ -5869,9 +6171,80 @@ textarea:focus-visible {
     $('btnAddAccountQr').addEventListener('click', () => openLoginSheet(null));
   }
 
+  function openPluginsLayer() {
+    closeAllSheets();
+    closeStoryDrawer();
+    if (state.pivotIndex === -1) snapSpatialTo(0, true);
+    if (state.player.landscape) setPlayerLandscape(false);
+    renderPluginsBody();
+    triggerTurnstile('plugins', true);
+  }
+
+  function renderPluginsBody() {
+    const list = state.plugins;
+    const enabled = list.filter((p) => p.on).length;
+    el.pluginsBody.innerHTML = `
+      <div class="settings-group">
+        <div class="settings-group-label">BiliPai 兼容插件中心  ${enabled} / ${list.length} 已启用</div>
+        ${list.map((p) => `
+          <div class="plugin-row">
+            <div class="plugin-copy">
+              <div class="plugin-name">${escapeHTML(p.name)}</div>
+              <div class="plugin-meta"><b>${escapeHTML(p.ver)}</b>  ${escapeHTML(p.src)}</div>
+              <div class="plugin-perm">权限  ${escapeHTML(p.perm)}</div>
+            </div>
+            <button type="button" data-plugin-toggle="${p.id}" role="switch" aria-checked="${p.on ? 'true' : 'false'}" style="flex-shrink:0; display:inline-flex; padding:0; border:none; background:none;">
+              <span class="wp-switch ${p.on ? 'is-on' : ''}"><span class="wp-switch-track"></span><span class="wp-switch-thumb"></span></span>
+            </button>
+          </div>
+        `).join('')}
+        <div class="plugin-install-line">
+          <input type="text" class="plugin-url-input" id="pluginUrlInput" placeholder="从 URL / JSON 安装插件" autocomplete="off">
+          <button type="button" class="plugin-install-btn" id="btnInstallPlugin">安装</button>
+        </div>
+      </div>
+    `;
+    el.pluginsBody.querySelectorAll('[data-plugin-toggle]').forEach((b) => b.addEventListener('click', () => {
+      const p = state.plugins.find((x) => x.id === b.dataset.pluginToggle);
+      if (p) { p.on = !p.on; renderPluginsBody(); showToast(`${p.name} 已${p.on ? '启用' : '停用'}`); }
+    }));
+    const installBtn = $('btnInstallPlugin');
+    if (installBtn) installBtn.addEventListener('click', () => {
+      const inp = $('pluginUrlInput');
+      const val = inp ? inp.value.trim() : '';
+      showToast(val ? '已从来源安装插件（演示）' : '请输入插件 URL 或 JSON');
+      if (inp) inp.value = '';
+    });
+  }
+
   function openLoginSheet(draftObj) {
     if (draftObj) state.pendingDraft = draftObj;
-    el.loginSheetTitle.textContent = state.pendingDraft ? '登录后继续操作' : '扫码或导入凭据登录';
+    el.loginSheetTitle.textContent = state.pendingDraft ? '登录后继续操作' : '账号登录';
+    function success(extraMsg) {
+      state.loggedIn = true;
+      state.accounts.forEach((a) => { a.active = a.id === 'acc_main'; });
+      syncAuthUI();
+      const draft = state.pendingDraft;
+      state.pendingDraft = null;
+      closeAllSheets();
+      if (draft) {
+        let inputEl = null;
+        if (draft.source === 'player-comment') inputEl = el.playerCommentInput;
+        else if (draft.source === 'nested-reply') inputEl = el.replyComposeInput;
+        else if (draft.source === 'danmaku') { el.dmComposerBackdrop.classList.add('is-open'); el.dmComposer.classList.add('is-open'); inputEl = el.dmComposerInput; }
+        else if (draft.source === 'story-comment') inputEl = el.storyCommentInput;
+        else if (draft.source === 'live-chat') inputEl = el.liveChatInput;
+        if (inputEl) {
+          inputEl.value = draft.text;
+          inputEl.classList.add('is-draft-restored');
+          inputEl.focus();
+          setTimeout(() => inputEl.classList.remove('is-draft-restored'), 2600);
+        }
+        showToast('已登录  草稿已恢复到输入框，请确认后发送');
+      } else {
+        showToast(extraMsg || '登录成功  已登录主号 极简星尘');
+      }
+    }
     function render() {
       const draftHTML = state.pendingDraft ? `
         <div class="draft-notice-box">
@@ -5879,50 +6252,72 @@ textarea:focus-visible {
           <div class="draft-notice-v">「${escapeHTML(state.pendingDraft.text)}」</div>
         </div>
       ` : '';
-      el.loginSheetBody.innerHTML = `
-        ${draftHTML}
-        <div class="ogv-filter-row" style="margin-bottom: 8px;">
-          <button type="button" class="ogv-chip ${state.loginMode === 'tv' ? 'is-active' : ''}" data-lmode="tv">TV-HD QR</button>
-          <button type="button" class="ogv-chip ${state.loginMode === 'web' ? 'is-active' : ''}" data-lmode="web">Web QR</button>
-          <button type="button" class="ogv-chip ${state.loginMode === 'cookie' ? 'is-active' : ''}" data-lmode="cookie">Cookie 导入</button>
-        </div>
-        ${state.loginMode === 'cookie' ? `
-          <textarea class="c-compose-input" style="width:100%; height: 84px; border: 1px solid var(--hairline); padding: 8px; margin: 10px 0;" placeholder="粘贴 SESSDATA / bili_jct (仅本地 AES-256-GCM 存储)"></textarea>
-        ` : `
+      const tab = state.loginTab;
+      let bodyHTML = '';
+      if (tab === 'qr') {
+        bodyHTML = `
+          <div class="login-sub-row">
+            <button type="button" class="ogv-chip ${state.qrChannel === 'tv' ? 'is-active' : ''}" data-qr="tv">TV / App 扫码</button>
+            <button type="button" class="ogv-chip ${state.qrChannel === 'web' ? 'is-active' : ''}" data-qr="web">Web 扫码</button>
+          </div>
           <div class="qr-frame">
             <canvas class="qr-canvas" id="qrLoginCanvas"></canvas>
-            <span style="font-size: 11.5px; color: var(--text-subtle);">${state.loginMode === 'tv' ? '使用客户端扫描 TV-HD 登录二维码' : 'Web QR 备用通道  支持无头环境'}</span>
+            <span style="font-size: 11.5px; color: var(--text-subtle);">${state.qrChannel === 'tv' ? '使用手机客户端扫描 TV-HD 登录二维码' : 'Web 扫码备用通道  支持无头环境'}</span>
           </div>
-        `}
-        <button type="button" class="wp-primary-btn" id="btnSimulateQrOk">模拟扫码成功</button>
+          <button type="button" class="action-sheet-row" id="btnRefreshQr" style="text-align:center; color: var(--cyan);">刷新二维码</button>
+          <button type="button" class="wp-primary-btn" id="btnSimulateLoginOk" style="margin-top: 12px;">模拟扫码成功</button>
+        `;
+      } else if (tab === 'sms') {
+        bodyHTML = `
+          <div class="login-field">
+            <span class="login-field-label">手机号</span>
+            <input type="tel" class="login-line-input" id="smsPhone" placeholder="请输入手机号" autocomplete="off">
+          </div>
+          <div class="login-field">
+            <span class="login-field-label">验证码</span>
+            <div style="display:flex; align-items:center; gap:10px;">
+              <input type="text" class="login-line-input" id="smsCode" placeholder="请输入验证码" autocomplete="off" style="flex:1;">
+              <button type="button" class="plugin-install-btn" id="btnGetSmsCode">获取验证码</button>
+            </div>
+          </div>
+          <p class="login-hint">验证码登录需已绑定手机号；未注册手机号将自动创建账号。</p>
+          <button type="button" class="wp-primary-btn" id="btnSimulateLoginOk">短信登录</button>
+        `;
+      } else {
+        bodyHTML = `
+          <div class="login-field">
+            <span class="login-field-label">账号 / 手机号</span>
+            <input type="text" class="login-line-input" id="pwdAccount" placeholder="请输入账号或手机号" autocomplete="off">
+          </div>
+          <div class="login-field">
+            <span class="login-field-label">密码</span>
+            <input type="password" class="login-line-input" id="pwdPassword" placeholder="请输入密码" autocomplete="off">
+          </div>
+          <div class="login-field">
+            <span class="login-field-label">或导入 Cookie</span>
+            <textarea class="login-cookie-area" id="pwdCookie" placeholder="粘贴 SESSDATA / bili_jct（仅本地 AES-256-GCM 存储）"></textarea>
+          </div>
+          <button type="button" class="wp-primary-btn" id="btnSimulateLoginOk">登录 / 导入</button>
+        `;
+      }
+      el.loginSheetBody.innerHTML = `
+        ${draftHTML}
+        <div class="login-method-row">
+          <button type="button" class="login-method-tab ${tab === 'qr' ? 'is-active' : ''}" data-ltab="qr">扫码登录</button>
+          <button type="button" class="login-method-tab ${tab === 'sms' ? 'is-active' : ''}" data-ltab="sms">短信登录</button>
+          <button type="button" class="login-method-tab ${tab === 'pwd' ? 'is-active' : ''}" data-ltab="pwd">密码 / Cookie</button>
+        </div>
+        ${bodyHTML}
       `;
-      if (state.loginMode !== 'cookie') drawProceduralQR($('qrLoginCanvas'), `lan-qr-${state.loginMode}-2026`);
-      el.loginSheetBody.querySelectorAll('[data-lmode]').forEach((b) => b.addEventListener('click', () => { state.loginMode = b.dataset.lmode; render(); }));
-      $('btnSimulateQrOk').addEventListener('click', () => {
-        state.loggedIn = true;
-        state.accounts.forEach((a) => { a.active = a.id === 'acc_main'; });
-        syncAuthUI();
-        const draft = state.pendingDraft;
-        state.pendingDraft = null;
-        closeAllSheets();
-        if (draft) {
-          let inputEl = null;
-          if (draft.source === 'player-comment') inputEl = el.playerCommentInput;
-          else if (draft.source === 'nested-reply') inputEl = el.replyComposeInput;
-          else if (draft.source === 'danmaku') { el.dmComposerBackdrop.classList.add('is-open'); el.dmComposer.classList.add('is-open'); inputEl = el.dmComposerInput; }
-          else if (draft.source === 'story-comment') inputEl = el.storyCommentInput;
-          else if (draft.source === 'live-chat') inputEl = el.liveChatInput;
-          if (inputEl) {
-            inputEl.value = draft.text;
-            inputEl.classList.add('is-draft-restored');
-            inputEl.focus();
-            setTimeout(() => inputEl.classList.remove('is-draft-restored'), 2600);
-          }
-          showToast('已登录  草稿已恢复到输入框，请确认后发送');
-        } else {
-          showToast('扫码成功  已登录主号 极简星尘');
-        }
-      });
+      if (tab === 'qr') drawProceduralQR($('qrLoginCanvas'), `lan-qr-${state.qrChannel}-${Date.now()}`);
+      el.loginSheetBody.querySelectorAll('[data-ltab]').forEach((b) => b.addEventListener('click', () => { state.loginTab = b.dataset.ltab; render(); }));
+      el.loginSheetBody.querySelectorAll('[data-qr]').forEach((b) => b.addEventListener('click', () => { state.qrChannel = b.dataset.qr; render(); }));
+      const refresh = $('btnRefreshQr');
+      if (refresh) refresh.addEventListener('click', () => { render(); showToast('二维码已刷新'); });
+      const smsBtn = $('btnGetSmsCode');
+      if (smsBtn) smsBtn.addEventListener('click', () => showToast('验证码已发送（演示）'));
+      const ok = $('btnSimulateLoginOk');
+      if (ok) ok.addEventListener('click', () => success());
     }
     render();
     openSheet('loginSheet');
@@ -5990,7 +6385,10 @@ textarea:focus-visible {
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="rgba(255,255,255,0.42)" stroke-width="1.4"><polyline points="5,2.5 9.5,7 5,11.5"/></svg>
       </button>
     `).join('');
-    el.settingsCatList.querySelectorAll('[data-scat]').forEach((b) => b.addEventListener('click', () => openSettingsSub(b.dataset.scat)));
+    el.settingsCatList.querySelectorAll('[data-scat]').forEach((b) => b.addEventListener('click', () => {
+      if (b.dataset.scat === 'plugins') { openPluginsLayer(); return; }
+      openSettingsSub(b.dataset.scat);
+    }));
   }
 
   function swRowHTML(key, name, desc, on) {
@@ -6008,35 +6406,131 @@ textarea:focus-visible {
     el.settingsSubTitle.textContent = cat ? cat.title : '设置';
     const s = state.settings;
     let html = '';
-    if (catId === 'playback') {
+    if (catId === 'appearance') {
       html = `
         <div class="settings-group">
-          <div class="settings-group-label">OS 零拷贝原生硬解桥接</div>
+          <div class="settings-group-label">显示与主题</div>
+          <div class="diag-list">
+            <div class="diag-item"><span class="diag-k">深色模式</span><span class="diag-v">纯黑深色 (OLED)</span></div>
+          </div>
+        </div>
+        <div class="settings-group">
+          <div class="settings-group-label">3D 翻页动画</div>
+          ${swRowHTML('turnstile3d', 'Metro 3D 翻页动效', '利落可实时打断的透视过渡', s.turnstile3d)}
+        </div>
+        <div class="settings-group">
+          <div class="settings-group-label">字体大小</div>
+          <div class="wp-choice-list">
+            ${['小', '标准', '大', '特大'].map((v) => `<button type="button" class="wp-choice-btn ${s.fontSize === v ? 'is-active' : ''}" data-fontsize="${v}">${v}</button>`).join('')}
+          </div>
+        </div>
+      `;
+    } else if (catId === 'playback') {
+      html = `
+        <div class="settings-group">
+          <div class="settings-group-label">默认画质</div>
+          <div class="wp-choice-list">
+            ${['4K HDR', '1080P60', '1080P', '720P'].map((q) => `<button type="button" class="wp-choice-btn ${s.defaultQuality === q ? 'is-active' : ''}" data-defq="${q}">${q}</button>`).join('')}
+          </div>
+        </div>
+        <div class="settings-group">
+          <div class="settings-group-label">播放与窗口</div>
+          ${swRowHTML('minimizeOnClose', '关闭视频默认收到底部小窗条', '关闭播放页时保留实时小窗继续播放', s.minimizeOnClose)}
+          ${swRowHTML('rememberSpeed', '记住上次倍速', '下次播放沿用相同倍速', s.rememberSpeed)}
+          ${swRowHTML('longPressSpeedLock', '长按倍速锁定', '长按画面锁定 2.0x 倍速', s.longPressSpeedLock)}
+          ${swRowHTML('bgAudioEnabled', '后台听视频', '离开视频后继续收听音频', s.bgAudioEnabled)}
+        </div>
+        <div class="settings-group">
+          <div class="settings-group-label">定时关闭</div>
+          <div class="wp-choice-list">
+            ${['关闭', '15 分钟', '30 分钟', '60 分钟'].map((t) => `<button type="button" class="wp-choice-btn ${state.audio.sleepTimer === t ? 'is-active' : ''}" data-sleep="${t}">${t}</button>`).join('')}
+          </div>
+        </div>
+      `;
+    } else if (catId === 'danmaku') {
+      html = `
+        <div class="settings-group">
+          <div class="settings-group-label">弹幕开关与智能防挡</div>
+          ${swRowHTML('antiOcclusion', '智能防挡人像', '弹幕自动避开人脸与主体', s.antiOcclusion)}
+        </div>
+        <div class="settings-group">
+          <div class="settings-group-label">透明度</div>
+          <div class="wp-choice-list">
+            ${['100%', '80%', '60%', '40%'].map((v) => `<button type="button" class="wp-choice-btn ${s.dmOpacity === v ? 'is-active' : ''}" data-dmop="${v}">${v}</button>`).join('')}
+          </div>
+        </div>
+        <div class="settings-group">
+          <div class="settings-group-label">字号</div>
+          <div class="wp-choice-list">
+            ${['小', '标准', '大'].map((v) => `<button type="button" class="wp-choice-btn ${s.dmFontScale === v ? 'is-active' : ''}" data-dmfz="${v}">${v}</button>`).join('')}
+          </div>
+        </div>
+        <div class="settings-group">
+          <div class="settings-group-label">显示区域</div>
+          <div class="wp-choice-list">
+            ${['全屏', '顶部', '底部', '中间'].map((v) => `<button type="button" class="wp-choice-btn ${s.dmArea === v ? 'is-active' : ''}" data-dmarea="${v}">${v}</button>`).join('')}
+          </div>
+        </div>
+      `;
+    } else if (catId === 'download') {
+      html = `
+        <div class="settings-group">
+          <div class="settings-group-label">缓存偏好</div>
+          ${swRowHTML('dlWifiOnly', '仅 Wi-Fi 缓存', '蜂窝网络下暂停下载', s.dlWifiOnly)}
+          <div class="wp-choice-list" style="margin-top: 12px;">
+            ${[1, 2, 3].map((n) => `<button type="button" class="wp-choice-btn ${s.dlMaxConcurrent === n ? 'is-active' : ''}" data-dlconc="${n}">并发 ${n} 任务</button>`).join('')}
+          </div>
+        </div>
+        <div class="settings-group">
+          <div class="settings-group-label">缓存空间</div>
+          <div class="diag-list"><div class="diag-item"><span class="diag-k">已使用</span><span class="diag-v">1.84 GB</span></div></div>
+          <button type="button" class="inline-cyan-btn" id="btnCleanCache" style="margin-top: 12px;">清理缓存空间</button>
+        </div>
+      `;
+    } else if (catId === 'privacy') {
+      html = `
+        <div class="settings-group">
+          <div class="settings-group-label">登录管理</div>
+          <button type="button" class="action-sheet-row" id="btnPrivacyLogin">BiliPai 同款登录管理</button>
+          <button type="button" class="action-sheet-row" id="btnPrivacySwitch">切换账号</button>
+        </div>
+        <div class="settings-group">
+          <div class="settings-group-label">数据与隐私</div>
+          <button type="button" class="action-sheet-row is-danger" id="btnClearHistorySearch">清空历史与搜索记录</button>
+          ${swRowHTML('biometricLock', '生物识别锁', '切回前台查看私信时校验', s.biometricLock)}
+        </div>
+      `;
+    } else if (catId === 'developer') {
+      html = `
+        <div class="settings-group">
+          <div class="settings-group-label">OS 原生硬解桥接模式</div>
           <div class="wp-choice-list">
             <button type="button" class="wp-choice-btn ${s.decodeBridge === 'android-ndk' ? 'is-active' : ''}" data-bridge="android-ndk">Android NDK AMediaCodec+AAudio</button>
             <button type="button" class="wp-choice-btn ${s.decodeBridge === 'ios-avplayer' ? 'is-active' : ''}" data-bridge="ios-avplayer">iOS AVPlayer+CVMetalTextureCache</button>
           </div>
         </div>
         <div class="settings-group">
-          <div class="settings-group-label">视频编码优先级</div>
+          <div class="settings-group-label">编码优先级 AV1 / HEVC / AVC</div>
           <div class="wp-choice-list">
-            <button type="button" class="wp-choice-btn ${s.codecPriority === 'av1' ? 'is-active' : ''}" data-codec="av1">AV1 / HEVC / AVC</button>
+            <button type="button" class="wp-choice-btn ${s.codecPriority === 'av1' ? 'is-active' : ''}" data-codec="av1">AV1 优先</button>
             <button type="button" class="wp-choice-btn ${s.codecPriority === 'hevc' ? 'is-active' : ''}" data-codec="hevc">HEVC 优先</button>
             <button type="button" class="wp-choice-btn ${s.codecPriority === 'avc' ? 'is-active' : ''}" data-codec="avc">AVC 兼容</button>
           </div>
         </div>
         <div class="settings-group">
-          <div class="settings-group-label">播放交互与蓝牙保护</div>
-          ${swRowHTML('longPressSpeedLock', '长按倍速锁定', '手势右滑或松手保持 2.0x 倍速播放', s.longPressSpeedLock)}
-          ${swRowHTML('btAutoPause3s', '蓝牙断开自动暂停', '提供 3 秒非阻塞顶栏软挂起恢复窗口', s.btAutoPause3s)}
-          ${swRowHTML('playerTopActions', '横屏顶栏外露赞/币/藏/享', '可在极简顶栏与直达互动之间切换', s.playerTopActions)}
-          <div style="padding: 12px 0;">
-            <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:8px;"><span>音画同步偏移 (A/V Sync)</span><span style="color:var(--cyan-sheen); font-variant-numeric:tabular-nums;" id="avSyncReadout">${s.avSyncOffsetMs} ms</span></div>
+          <div class="settings-group-label">音画同步毫秒偏移</div>
+          <div style="padding: 4px 0 12px;">
+            <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:8px;"><span>A/V Sync 偏移</span><span style="color:var(--cyan-sheen); font-variant-numeric:tabular-nums;" id="avSyncReadout">${s.avSyncOffsetMs} ms</span></div>
             <input type="range" class="wp-range" id="avSyncSlider" min="-200" max="200" step="10" value="${s.avSyncOffsetMs}">
           </div>
         </div>
         <div class="settings-group">
-          <div class="settings-group-label">zig-core 引擎实时诊断</div>
+          <div class="settings-group-label">蓝牙断连 3 秒软挂起参数</div>
+          ${swRowHTML('btAutoPause3s', '蓝牙断开 3 秒软挂起', '保留顶栏一键恢复保护窗', s.btAutoPause3s)}
+          <div class="diag-list" style="margin-top: 10px;"><div class="diag-item"><span class="diag-k">软挂起保护窗</span><span class="diag-v">3000 ms</span></div></div>
+        </div>
+        <div class="settings-group">
+          <div class="settings-group-label">zig-core 底层引擎状态</div>
           <div class="diag-list">
             <div class="diag-item"><span class="diag-k">SPSC 环形缓冲</span><span class="diag-v">64 KiB 无锁零抖动</span></div>
             <div class="diag-item"><span class="diag-k">Loopback 代理</span><span class="diag-v">127.0.0.1 token 鉴权</span></div>
@@ -6044,55 +6538,20 @@ textarea:focus-visible {
             <div class="diag-item"><span class="diag-k">零拷贝帧抖动</span><span class="diag-v">0.34 ms (P99)</span></div>
           </div>
         </div>
-      `;
-    } else if (catId === 'ui') {
-      html = `
         <div class="settings-group">
-          <div class="settings-group-label">纯黑 OLED 与 Turnstile 动效</div>
-          ${swRowHTML('turnstile3d', 'Metro 3D 翻页动效', '利落可实时打断的 rotateY 透视过渡', s.turnstile3d)}
-          ${swRowHTML('searchAutoHide', '底部搜索栏滚动隐显', '上滑自动收起释放发现页全屏空间', s.searchAutoHide)}
-        </div>
-        <div class="settings-group">
-          <div class="settings-group-label">排印系统 (Locked)</div>
+          <div class="settings-group-label">多账号用途路由与 SHA-256 会话隔离诊断</div>
+          <button type="button" class="inline-cyan-btn" id="btnGotoAccountsFromSet" style="margin-bottom: 12px;">打开多账号与用途路由</button>
           <div class="diag-list">
-            <div class="diag-item"><span class="diag-k">主字体</span><span class="diag-v">Source Han Sans SC</span></div>
-            <div class="diag-item"><span class="diag-k">底色</span><span class="diag-v">#000000 OLED Pure Black</span></div>
-            <div class="diag-item"><span class="diag-k">强调色</span><span class="diag-v">#1BA1E2 Ice Cyan</span></div>
+            <div class="diag-item"><span class="diag-k">Cookie 池键名</span><span class="diag-v">SHA-256(SESSDATA)</span></div>
+            <div class="diag-item"><span class="diag-k">本地凭据加密</span><span class="diag-v">AES-256-GCM Keystore</span></div>
+            <div class="diag-item"><span class="diag-k">切换代际防护</span><span class="diag-v">generation guard active</span></div>
           </div>
         </div>
-      `;
-    } else if (catId === 'danmaku') {
-      html = `
         <div class="settings-group">
-          <div class="settings-group-label">防挡人像与渲染</div>
-          ${swRowHTML('antiOcclusion', 'AI 防挡人像遮罩', '支持 .webmask 与 .mobmask 1bpp 实时合成', s.antiOcclusion)}
-          <div style="padding: 12px 0;">
-            <div class="settings-group-label">弹幕流速</div>
-            <div class="wp-choice-list">
-              ${['慢速', '标准', '快速'].map((v) => `<button type="button" class="wp-choice-btn ${s.dmSpeed === v ? 'is-active' : ''}" data-dmspeed="${v}">${v}</button>`).join('')}
-            </div>
-          </div>
-        </div>
-      `;
-    } else if (catId === 'home') {
-      html = `<div class="settings-group"><div class="settings-group-label">信息密度</div>${swRowHTML('dynShowRepost', '动态显示转发与直播提示', '在单列编辑流内直达直播间', s.dynShowRepost)}</div>`;
-    } else if (catId === 'nav') {
-      html = `<div class="settings-group"><div class="settings-group-label">返回与边缘防误触</div>${swRowHTML('doubleBackExit', '双击返回退出应用', '2 秒确认窗防止误触退出', s.doubleBackExit)}</div>`;
-    } else if (catId === 'privacy') {
-      html = `
-        <div class="settings-group">
-          <div class="settings-group-label">隔离安全</div>
-          ${swRowHTML('biometricLock', '系统生物识别锁', '切回前台或查看私信时触发指纹/面容校验', s.biometricLock)}
-          <button type="button" class="inline-cyan-btn" id="btnGotoAccountsFromSet" style="margin-top: 10px;">打开多账号与用途路由</button>
-        </div>
-      `;
-    } else if (catId === 'download') {
-      html = `
-        <div class="settings-group">
-          <div class="settings-group-label">前台 DASH 缓存</div>
-          ${swRowHTML('dlWifiOnly', '仅 Wi-Fi 自动缓存', '蜂窝网络下暂停 DASH 分片拉取', s.dlWifiOnly)}
-          <div class="wp-choice-list" style="margin-top: 12px;">
-            ${[1, 2, 3].map((n) => `<button type="button" class="wp-choice-btn ${s.dlMaxConcurrent === n ? 'is-active' : ''}" data-dlconc="${n}">并发 ${n} 任务</button>`).join('')}
+          <div class="settings-group-label">网络与抓包日志</div>
+          <div class="diag-list">
+            <div class="diag-item"><span class="diag-k">HTTP/2 抓包</span><span class="diag-v">明文可导出</span></div>
+            <div class="diag-item"><span class="diag-k">WS 帧日志</span><span class="diag-v">Brotli(proto_ver=3) 保留 2048 帧</span></div>
           </div>
         </div>
       `;
@@ -6118,8 +6577,13 @@ textarea:focus-visible {
     }));
     el.settingsSubBody.querySelectorAll('[data-bridge]').forEach((b) => b.addEventListener('click', () => { state.settings.decodeBridge = b.dataset.bridge; openSettingsSub(catId); }));
     el.settingsSubBody.querySelectorAll('[data-codec]').forEach((b) => b.addEventListener('click', () => { state.settings.codecPriority = b.dataset.codec; openSettingsSub(catId); }));
-    el.settingsSubBody.querySelectorAll('[data-dmspeed]').forEach((b) => b.addEventListener('click', () => { state.settings.dmSpeed = b.dataset.dmspeed; openSettingsSub(catId); }));
     el.settingsSubBody.querySelectorAll('[data-dlconc]').forEach((b) => b.addEventListener('click', () => { state.settings.dlMaxConcurrent = Number(b.dataset.dlconc); openSettingsSub(catId); }));
+    el.settingsSubBody.querySelectorAll('[data-fontsize]').forEach((b) => b.addEventListener('click', () => { state.settings.fontSize = b.dataset.fontsize; openSettingsSub(catId); }));
+    el.settingsSubBody.querySelectorAll('[data-defq]').forEach((b) => b.addEventListener('click', () => { state.settings.defaultQuality = b.dataset.defq; state.player.quality = b.dataset.defq; openSettingsSub(catId); }));
+    el.settingsSubBody.querySelectorAll('[data-dmop]').forEach((b) => b.addEventListener('click', () => { state.settings.dmOpacity = b.dataset.dmop; openSettingsSub(catId); }));
+    el.settingsSubBody.querySelectorAll('[data-dmfz]').forEach((b) => b.addEventListener('click', () => { state.settings.dmFontScale = b.dataset.dmfz; openSettingsSub(catId); }));
+    el.settingsSubBody.querySelectorAll('[data-dmarea]').forEach((b) => b.addEventListener('click', () => { state.settings.dmArea = b.dataset.dmarea; openSettingsSub(catId); }));
+    el.settingsSubBody.querySelectorAll('[data-sleep]').forEach((b) => b.addEventListener('click', () => { state.audio.sleepTimer = b.dataset.sleep; openSettingsSub(catId); showToast(`定时关闭：${b.dataset.sleep}`); }));
     const syncSlider = $('avSyncSlider');
     if (syncSlider) syncSlider.addEventListener('input', () => {
       state.settings.avSyncOffsetMs = Number(syncSlider.value);
@@ -6127,6 +6591,17 @@ textarea:focus-visible {
     });
     const gotoAcc = $('btnGotoAccountsFromSet');
     if (gotoAcc) gotoAcc.addEventListener('click', openAccountsLayer);
+    const pLogin = $('btnPrivacyLogin'); if (pLogin) pLogin.addEventListener('click', () => openLoginSheet(null));
+    const pSwitch = $('btnPrivacySwitch'); if (pSwitch) pSwitch.addEventListener('click', openAccountsLayer);
+    const pClear = $('btnClearHistorySearch'); if (pClear) pClear.addEventListener('click', () => {
+      state.historyItems = [];
+      state.historyQuery = '';
+      showToast('已清空观看历史与搜索记录');
+    });
+    const cleanCache = $('btnCleanCache'); if (cleanCache) cleanCache.addEventListener('click', () => {
+      state.dlDone = [];
+      showToast('缓存空间已清理');
+    });
     el.settingsSubPage.classList.add('is-open');
     el.settingsSubPage.setAttribute('aria-hidden', 'false');
   }
@@ -6366,6 +6841,15 @@ textarea:focus-visible {
     const dt = Math.min(0.05, Math.max(0, (now - lastFrameTs) / 1000));
     lastFrameTs = now;
     if (state.turnstile.activeLayer === 'player' && state.turnstile.p > 0.02) renderPlayerCanvas(now, dt);
+    if (state.player.minimized) {
+      if (state.player.playing) {
+        state.player.currentTime = (state.player.currentTime + dt * state.player.speed) % Math.max(1, state.player.duration);
+        const mpct = (state.player.currentTime / Math.max(1, state.player.duration)) * 100;
+        el.miniVideoFill.style.width = `${mpct.toFixed(1)}%`;
+        if (Math.random() < 0.16) syncMiniVideoUI();
+      }
+      renderMiniVideoCanvas(now, dt);
+    }
     if (state.turnstile.activeLayer === 'live' && state.turnstile.p > 0.02) renderLiveCanvas(now);
     if (state.pivotIndex === -1 || state.spatial.x > 1) renderStoryFrame(now, dt);
     if (state.audio.active && state.audio.playing && !state.audio.isLive) {
@@ -6444,8 +6928,10 @@ textarea:focus-visible {
       if (state.player.l2Open) { closeL2Sheet(); return; }
       if (state.player.activeReplyCommentId) { closeNestedReplies(); return; }
       if (state.player.landscape) { setPlayerLandscape(false); return; }
+      if (state.settings.minimizeOnClose) { minimizePlayer(); return; }
       triggerTurnstile('player', false); return;
     }
+    if (activeOpen('plugins')) { triggerTurnstile('plugins', false); return; }
     if (state.turnstile.activeLayer) { triggerTurnstile(state.turnstile.activeLayer, false); return; }
     if (state.story.drawerOpen) { closeStoryDrawer(); return; }
     if (state.pivotIndex === -1 || state.pivotIndex !== 0) { snapSpatialTo(0); return; }
@@ -6753,11 +7239,10 @@ textarea:focus-visible {
   // Top & Bottom Navigation Buttons
   $('btnDynMessages').addEventListener('click', openMessagesLayer);
   $('btnProfileMessages').addEventListener('click', openMessagesLayer);
-  $('btnProfileAccounts').addEventListener('click', openAccountsLayer);
+  $('btnProfilePlugins').addEventListener('click', openPluginsLayer);
   $('btnProfileAudio').addEventListener('click', () => openFullAudioSheet('queue'));
   $('btnProfileSettings').addEventListener('click', () => { renderSettingsRoot(); triggerTurnstile('settings', true); });
   $('btnProfileOffline').addEventListener('click', () => { snapSpatialTo(2); el.libTabs[3].click(); });
-  $('btnBottomSettings').addEventListener('click', () => { renderSettingsRoot(); triggerTurnstile('settings', true); });
   $('btnOpenSearch').addEventListener('click', () => { renderSearch(''); openSheet('searchOverlay'); setTimeout(() => el.searchInput.focus(), 120); });
 
   function renderSearch(q) {
@@ -6777,6 +7262,7 @@ textarea:focus-visible {
   $('btnSettingsSubBack').addEventListener('click', closeSettingsSub);
   $('btnPlayerBack').addEventListener('click', () => {
     if (state.player.landscape) setPlayerLandscape(false);
+    else if (state.settings.minimizeOnClose) minimizePlayer();
     else triggerTurnstile('player', false);
   });
   $('btnMsgBack').addEventListener('click', () => triggerTurnstile('messages', false));
@@ -6787,6 +7273,7 @@ textarea:focus-visible {
   $('btnDmThreadBack').addEventListener('click', closeDmThread);
   $('btnLiveBack').addEventListener('click', () => triggerTurnstile('live', false));
   $('btnAccountsBack').addEventListener('click', () => triggerTurnstile('accounts', false));
+  $('btnPluginsBack').addEventListener('click', () => triggerTurnstile('plugins', false));
   $('btnOgvBack').addEventListener('click', () => triggerTurnstile('ogv', false));
   $('btnStoryReturn').addEventListener('click', () => snapSpatialTo(0));
   $('btnCloseSearch').addEventListener('click', closeAllSheets);
@@ -6911,6 +7398,22 @@ textarea:focus-visible {
     el.phoneScreen.classList.remove('has-suspend-banner');
     syncMiniAudioUI(); updateTelemetry();
   });
+
+  // Live Mini-Video Bar controls (Option B)
+  $('btnMiniVideoRestore').addEventListener('click', restorePlayer);
+  $('btnMiniVideoRestoreTitle').addEventListener('click', restorePlayer);
+  $('btnMiniVideoPlay').addEventListener('click', () => {
+    if (!state.player.minimized) return;
+    state.player.playing = !state.player.playing;
+    syncMiniVideoUI();
+  });
+  $('btnMiniVideoClose').addEventListener('click', () => {
+    state.player.minimized = false;
+    state.player.playing = false;
+    syncMiniVideoUI();
+    showToast('已完全关闭迷你视频');
+  });
+
   $('btnAudioPrev').addEventListener('click', () => { state.audio.progressSec = 0; syncMiniAudioUI(); });
   $('btnAudioNext').addEventListener('click', () => {
     const idx = state.audio.queue.findIndex((q) => state.audio.track && q.id === state.audio.track.id);
@@ -7129,6 +7632,7 @@ textarea:focus-visible {
     renderSettingsRoot();
     triggerTurnstile('settings', true);
   });
+  el.btnJumpPlugins.addEventListener('click', openPluginsLayer);
   el.btnMockBack.addEventListener('click', handleSystemBack);
 
   // Keyboard shortcuts & Resize alignment
