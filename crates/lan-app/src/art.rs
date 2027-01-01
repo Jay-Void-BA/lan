@@ -69,7 +69,7 @@ pub fn build_seed_texture(cx: &mut Cx, width: usize, height: usize, palette_idx:
             let c2 = mix(c1, palette.accent, glow * 0.30);
 
             // Thin horizontal luminance lines, very subtle, keep it OLED-clean.
-            let line = ((v * height as f32).fract() > 0.94).then_some(1.0).unwrap_or(0.0) * 0.10;
+            let line = (if (v * height as f32).fract() > 0.94 { 1.0 } else { 0.0 }) * 0.10;
             let c3 = mix(c2, (palette.mid.0, palette.mid.1, palette.mid.2), line);
 
             let r = c3.0;

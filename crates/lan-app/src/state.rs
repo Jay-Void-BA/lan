@@ -917,9 +917,7 @@ impl PluginCenterState {
     }
 
     pub fn toggle(&mut self, id: &str) -> Option<bool> {
-        let Some(item) = self.items.iter_mut().find(|item| item.id == id) else {
-            return None;
-        };
+        let item = self.items.iter_mut().find(|item| item.id == id)?;
         item.enabled = !item.enabled;
         Some(item.enabled)
     }
@@ -992,7 +990,7 @@ pub fn fallback_dynamic_cards() -> Vec<DynamicCard> {
             author: author(1001, "岚客户端实验室", "投稿了视频"),
             text: "把播放器、动态与片库全部收进同一套纯黑底色，信息层次反而更干净。".to_string(),
             media: video.clone(),
-            stat: stats.clone(),
+            stat: stats,
         },
         DynamicCard {
             id_str: "1002".to_string(),
@@ -1176,7 +1174,7 @@ pub fn fallback_ogv_season(season_id: u64) -> OgvSeasonDetail {
     let episodes = (1..=6)
         .map(|i| OgvEpisode {
             ep_id: i,
-            aid: (i as u64) * 1000,
+            aid: i * 1000,
             cid: i,
             bvid: format!("BV1LANOGVE{i}"),
             title: format!("第 {i} 集"),
@@ -1779,7 +1777,9 @@ mod tests {
 
     #[test]
     fn library_offline_delete_and_progress() {
-        let mut library = LibraryState::default();
+        // `LibraryState::default()` has an empty offline queue; the demo library is
+        // seeded only in `AppState::default()` via `fallback_offline()`.
+        let mut library = AppState::default().library;
         assert!(!library.offline.is_empty());
         assert!(library.offline_top_banner);
         let first_bvid = library.offline[0].bvid.clone();
@@ -1852,9 +1852,9 @@ mod tests {
 
     #[test]
     fn soft_suspend_ui_default_is_invisible() {
-        assert_eq!(SoftSuspendUi::default().visible, false);
+        assert!(!SoftSuspendUi::default().visible);
         assert_eq!(SoftSuspendUi::default().remaining_ms, 0);
-        assert_eq!(SoftSuspendUi::default().paused, false);
+        assert!(!SoftSuspendUi::default().paused);
     }
 
     #[test]
@@ -1869,7 +1869,7 @@ mod tests {
     #[test]
     fn app_state_default_hydrates_all_slices() {
         let state = AppState::default();
-        assert_eq!(state.settings_model.close_video_minimizes_to_bar, true);
+        assert!(state.settings_model.close_video_minimizes_to_bar);
         assert_eq!(state.settings_model.native_bridge_mode, NativeBridgeMode::Auto);
         assert_eq!(state.settings_model.codec_priority, CodecPriority::Av1First);
         assert_eq!(state.preview_page, PreviewPage::Discover);
