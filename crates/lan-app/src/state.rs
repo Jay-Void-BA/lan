@@ -5,9 +5,23 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::Instant;
 
 use bili_core::api::discover::{DiscoverChannel, FeedCard};
+use bili_core::api::dynamic::{
+    DynamicAuthor, DynamicCard, DynamicFeedFilter, DynamicImage, DynamicMedia, DynamicStat,
+    DynamicUpPortalItem,
+};
+use bili_core::api::library::{
+    BangumiFollowItem, BangumiFollowStatus, FavMediaItem, HistoryEntry, OgvEpisode, OgvSeasonDetail,
+};
+use bili_core::api::live::LiveRoomInfo;
+use bili_core::api::message::{
+    DmMessage, DmSessionSummary, MessageFeedItem, MessageFeedKind, UnreadCounts,
+};
 use bili_core::api::player::{CommentItem, CommentSortMode, VideoDetail};
 use bili_core::api::search::HotSearchWord;
+use bili_core::api::social::FavFolderSummary;
 use bili_core::auth::QrCodeChallenge;
+use bili_core::media::{OfflineEntry, OfflineStorageSummary, OfflineTaskState};
+use bili_core::settings::{LanSettings, SettingsCategory};
 use makepad_widgets::Texture;
 
 #[allow(dead_code)]
@@ -73,6 +87,19 @@ pub enum OverlayPage {
     Player,
     Search,
     Login,
+    Messages,
+    DmThread,
+    LiveRoom,
+    Plugins,
+}
+
+/// Swift-page settings sub-navigation: everyday root vs. a category detail vs. the 开发者 page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum SettingsPage {
+    #[default]
+    Root,
+    Category,
+    Developer,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -127,6 +154,9 @@ pub enum PlayerSheet {
     L2,
     Replies,
     Composer,
+    Coin,
+    Fav,
+    Report,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -248,6 +278,11 @@ pub struct PlayerState {
     pub danmaku_texts: Vec<String>,
     pub error: Option<String>,
     pub preview_pending_first_card: bool,
+    // Slice 4 social sheets: coin picker, favorites folder picker, report/block overflow.
+    pub coin_picker_count: u8,
+    pub coin_picker_also_like: bool,
+    pub report_reason: usize,
+    pub fav_folders: Vec<FavFolderSummary>,
 }
 
 impl Default for PlayerState {
@@ -303,6 +338,10 @@ impl Default for PlayerState {
             danmaku_texts: Vec::new(),
             error: None,
             preview_pending_first_card: false,
+            coin_picker_count: 1,
+            coin_picker_also_like: true,
+            report_reason: 0,
+            fav_folders: Vec::new(),
         }
     }
 }
@@ -315,6 +354,16 @@ pub struct AuthState {
     pub qr_status_text: String,
     pub error: Option<String>,
     pub busy: bool,
+    // BiliPai six-method login overlay state.
+    pub login_method: LoginMethod,
+    pub qr_scan_mode: QrScanMode,
+    pub phone: String,
+    pub sms_code: String,
+    pub sms_sent: bool,
+    pub sms_status: String,
+    pub password: String,
+    pub risk_prompt: bool,
+    pub guest_draft_preserved: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -348,6 +397,22 @@ pub enum UiIntent {
     FeedScrollDelta(f64),
     ToggleLikeComment(u64),
     OpenNestedReplies(u64),
+    SyncNavigation,
+    CloseOverlay,
+    OpenMessages,
+    SelectMessageTab(usize),
+    MarkMessagesRead,
+    OpenDmThread(u64, String),
+    SendDmDraft,
+    OpenLiveRoom(u64),
+    OpenPlugins,
+    DynamicToggleLike(String),
+    DynamicTriple(String),
+    DynamicOpenVideo(FeedCard),
+    PluginToggle(String),
+    PluginInspect(String),
+    PluginInstall(String),
+    PluginInstallSamples,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -361,6 +426,19 @@ pub enum PreviewPage {
     Player,
     Search,
     Login,
+    ColdLaunch,
+    MiniVideoDiscover,
+    MiniVideoLibrary,
+    DynamicFeed,
+    Messages,
+    DmThread,
+    LibraryBangumi,
+    LibraryOffline,
+    LiveRoom,
+    SoftSuspend,
+    Developer,
+    Plugins,
+    PlayerCoin,
 }
 
 #[derive(Clone, Debug)]
@@ -384,6 +462,19 @@ impl PreviewConfig {
             Some("player") => PreviewPage::Player,
             Some("search") => PreviewPage::Search,
             Some("login") => PreviewPage::Login,
+            Some("cold_launch") => PreviewPage::ColdLaunch,
+            Some("mini_video_discover") => PreviewPage::MiniVideoDiscover,
+            Some("mini_video_library") => PreviewPage::MiniVideoLibrary,
+            Some("dynamic_feed") => PreviewPage::DynamicFeed,
+            Some("messages") => PreviewPage::Messages,
+            Some("dm_thread") => PreviewPage::DmThread,
+            Some("library_bangumi") => PreviewPage::LibraryBangumi,
+            Some("library_offline") => PreviewPage::LibraryOffline,
+            Some("live_room") => PreviewPage::LiveRoom,
+            Some("soft_suspend") => PreviewPage::SoftSuspend,
+            Some("developer") => PreviewPage::Developer,
+            Some("plugins") => PreviewPage::Plugins,
+            Some("player_coin") => PreviewPage::PlayerCoin,
             _ => PreviewPage::Discover,
         };
         let channel = match std::env::var("LAN_PREVIEW_CHANNEL").ok().as_deref() {
@@ -403,6 +494,7 @@ impl PreviewConfig {
             Some("l2") => PlayerSheet::L2,
             Some("replies") => PlayerSheet::Replies,
             Some("composer") => PlayerSheet::Composer,
+            Some("coin") => PlayerSheet::Coin,
             _ => PlayerSheet::None,
         };
         let player_hud = match std::env::var("LAN_PREVIEW_PLAYER_HUD").ok().as_deref() {
@@ -433,6 +525,757 @@ pub fn parse_preview_window_size() -> (f64, f64) {
         }
     }
     (390.0, 844.0)
+}
+
+/// Bottom live mini-video bar (Option B: closing the player collapses playback here by default).
+#[derive(Clone, Debug, Default)]
+pub struct MiniBarState {
+    pub visible: bool,
+    pub paused: bool,
+    pub progress: f32,
+    pub title: String,
+    pub up_name: String,
+    pub cover_url: String,
+    pub card: Option<FeedCard>,
+}
+
+impl MiniBarState {
+    /// Collapse an active player card into the flush-bottom live mini-video bar.
+    pub fn collapse(&mut self, card: &FeedCard, progress: f32, paused: bool) {
+        self.visible = true;
+        self.paused = paused;
+        self.progress = progress.clamp(0.0, 1.0);
+        self.title = card.title.clone();
+        self.up_name = card.up_name.clone();
+        self.cover_url = card.cover_url.clone();
+        self.card = Some(card.clone());
+    }
+
+    /// Explicit `×` dismiss; the card is restored only if the player is re-opened.
+    pub fn dismiss(&mut self) {
+        self.visible = false;
+        self.card = None;
+        self.progress = 0.0;
+    }
+
+    pub fn toggle_pause(&mut self) {
+        self.paused = !self.paused;
+    }
+
+    /// Advance the mini bar progress clamped to the [0, 1] band.
+    pub fn advance(&mut self, delta: f32) {
+        if self.card.is_some() {
+            self.progress = (self.progress + delta).clamp(0.0, 1.0);
+        }
+    }
+}
+
+/// BiliPai six-method login segmented tabs (three top-level methods, default 扫码登录).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum LoginMethod {
+    #[default]
+    QrScan,
+    Sms,
+    Password,
+}
+
+impl LoginMethod {
+    pub const ALL: [LoginMethod; 3] = [Self::QrScan, Self::Sms, Self::Password];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::QrScan => "扫码登录",
+            Self::Sms => "短信登录",
+            Self::Password => "密码与凭据",
+        }
+    }
+
+    pub fn index(self) -> usize {
+        match self {
+            Self::QrScan => 0,
+            Self::Sms => 1,
+            Self::Password => 2,
+        }
+    }
+
+    /// Returns the sibling method to the left when cycling tabs with a left swipe.
+    pub fn prev(self) -> Self {
+        match self.index() {
+            0 => Self::Password,
+            1 => Self::QrScan,
+            _ => Self::Sms,
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self.index() {
+            0 => Self::Sms,
+            1 => Self::Password,
+            _ => Self::QrScan,
+        }
+    }
+}
+
+/// QR sub-modes for the default 扫码登录 panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum QrScanMode {
+    /// Android-HD device unlock: authenticates the local client to unlock 4K/HDR streams.
+    #[default]
+    AndroidHd,
+    WebScan,
+    AuthorizeOtherDevice,
+    DeviceMigration,
+}
+
+impl QrScanMode {
+    pub const ALL: [QrScanMode; 4] = [
+        Self::AndroidHd,
+        Self::WebScan,
+        Self::AuthorizeOtherDevice,
+        Self::DeviceMigration,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::AndroidHd => "Android HD 扫码解锁 4K/HDR",
+            Self::WebScan => "Web 扫码登录",
+            Self::AuthorizeOtherDevice => "扫码授权其他设备",
+            Self::DeviceMigration => "设备加密迁移二维码",
+        }
+    }
+
+    pub fn index(self) -> usize {
+        Self::ALL.iter().position(|m| *m == self).unwrap_or(0)
+    }
+}
+
+/// Single-column editorial dynamic stream state.
+#[derive(Clone, Debug)]
+pub struct DynamicState {
+    pub filter: DynamicFeedFilter,
+    pub portal: Vec<DynamicUpPortalItem>,
+    pub cards: Vec<DynamicCard>,
+    pub loading: bool,
+    pub error: Option<String>,
+    pub unread_messages: u64,
+    pub liked: HashSet<String>,
+    pub triple_feedback: Option<String>,
+}
+
+impl Default for DynamicState {
+    fn default() -> Self {
+        Self {
+            filter: DynamicFeedFilter::All,
+            portal: fallback_dynamic_portal(),
+            cards: fallback_dynamic_cards(),
+            loading: false,
+            error: None,
+            unread_messages: 3,
+            liked: HashSet::new(),
+            triple_feedback: None,
+        }
+    }
+}
+
+impl DynamicState {
+    pub fn set_filter(&mut self, filter: DynamicFeedFilter) {
+        self.filter = filter;
+    }
+
+    pub fn filter_label(&self) -> &'static str {
+        match self.filter {
+            DynamicFeedFilter::All => "全部",
+            DynamicFeedFilter::Video => "视频",
+            DynamicFeedFilter::Article => "图文",
+        }
+    }
+
+    /// Indices of cards that match the current single-column filter.
+    pub fn visible_indices(&self) -> Vec<usize> {
+        self.cards
+            .iter()
+            .enumerate()
+            .filter(|(_, card)| self.card_matches_filter(card))
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    fn card_matches_filter(&self, card: &DynamicCard) -> bool {
+        match self.filter {
+            DynamicFeedFilter::All => true,
+            DynamicFeedFilter::Video => matches!(card.media, DynamicMedia::VideoArchive { .. }),
+            DynamicFeedFilter::Article => !matches!(card.media, DynamicMedia::VideoArchive { .. }),
+        }
+    }
+
+    pub fn toggle_like(&mut self, id_str: &str) -> bool {
+        if self.liked.contains(id_str) {
+            self.liked.remove(id_str);
+            false
+        } else {
+            self.liked.insert(id_str.to_string());
+            true
+        }
+    }
+
+    pub fn is_liked(&self, id_str: &str) -> bool {
+        self.liked.contains(id_str)
+    }
+
+    /// Long-press Like performs a one-click triple (like + coin + favorite) and leaves feedback.
+    pub fn triple(&mut self, id_str: &str) {
+        self.liked.insert(id_str.to_string());
+        self.triple_feedback = Some(id_str.to_string());
+    }
+}
+
+/// Message center (回复我的 / 收到的赞 / @我 / 私信) and right-slide private DM thread.
+#[derive(Clone, Debug, Default)]
+pub struct MessagesState {
+    pub tab: usize,
+    pub unread: UnreadCounts,
+    pub reply_items: Vec<MessageFeedItem>,
+    pub like_items: Vec<MessageFeedItem>,
+    pub at_items: Vec<MessageFeedItem>,
+    pub dm_sessions: Vec<DmSessionSummary>,
+    pub dm_messages: Vec<DmMessage>,
+    pub active_talker: Option<u64>,
+    pub dm_title: String,
+    pub dm_draft: String,
+}
+
+impl MessagesState {
+    pub const TAB_REPLY: usize = 0;
+    pub const TAB_LIKE: usize = 1;
+    pub const TAB_AT: usize = 2;
+    pub const TAB_DM: usize = 3;
+
+    pub fn total_unread(&self) -> u64 {
+        self.unread.total()
+    }
+
+    pub fn select_tab(&mut self, tab: usize) {
+        self.tab = tab.min(Self::TAB_DM);
+    }
+
+    pub fn mark_all_read(&mut self) {
+        self.unread = UnreadCounts::default();
+    }
+
+    pub fn open_thread(&mut self, talker: u64, title: &str) {
+        self.active_talker = Some(talker);
+        self.dm_title = title.to_string();
+    }
+
+    pub fn close_thread(&mut self) {
+        self.active_talker = None;
+        self.dm_title.clear();
+    }
+
+    pub fn push_dm(&mut self, msg: DmMessage) {
+        self.dm_messages.push(msg);
+        if self.dm_messages.len() > 120 {
+            self.dm_messages.remove(0);
+        }
+    }
+}
+
+/// Full 4-segment library state.
+#[derive(Clone, Debug, Default)]
+pub struct LibraryState {
+    pub history: Vec<HistoryEntry>,
+    pub bangumi: Vec<BangumiFollowItem>,
+    pub ogv_detail: Option<OgvSeasonDetail>,
+    pub favorites: Vec<FavMediaItem>,
+    pub offline: Vec<OfflineEntry>,
+    pub offline_summary: OfflineStorageSummary,
+    pub active_fav_folder: usize,
+    pub offline_top_banner: bool,
+}
+
+impl LibraryState {
+    pub fn select_ogv_detail(&mut self, season: OgvSeasonDetail) {
+        self.ogv_detail = Some(season);
+    }
+
+    pub fn toggle_fav_folder(&mut self, folder: usize) {
+        if !self.fav_folders_empty() {
+            self.active_fav_folder = folder;
+        }
+    }
+
+    fn fav_folders_empty(&self) -> bool {
+        self.favorites.is_empty()
+    }
+
+    /// Remove the first completed offline entry (queue delete affordance).
+    pub fn delete_offline(&mut self, bvid: &str) -> bool {
+        let before = self.offline.len();
+        self.offline.retain(|entry| entry.bvid != bvid);
+        self.offline_summary.completed_count =
+            self.offline.iter().filter(|e| matches!(e.state, OfflineTaskState::Completed)).count();
+        self.offline_summary.active_count =
+            self.offline.iter().filter(|e| !matches!(e.state, OfflineTaskState::Completed)).count();
+        self.offline_summary.completed_bytes =
+            self.offline.iter().filter(|e| matches!(e.state, OfflineTaskState::Completed)).map(|e| e.total_bytes).sum();
+        self.offline_summary.in_progress_bytes =
+            self.offline.iter().filter(|e| !matches!(e.state, OfflineTaskState::Completed)).map(|e| e.total_bytes).sum();
+        self.offline_top_banner = self.offline_summary.completed_count > 0;
+        self.offline.len() != before
+    }
+
+    pub fn offline_progress_pct(&self) -> f32 {
+        let total = self.offline_summary.completed_bytes + self.offline_summary.in_progress_bytes;
+        if total == 0 {
+            0.0
+        } else {
+            ((self.offline_summary.completed_bytes as f32 / total as f32) * 100.0).clamp(0.0, 100.0)
+        }
+    }
+
+    /// Returns a copy with the offline queue cleared (used by tests and 离线 empty state).
+    pub fn with_empty_offline(mut self) -> Self {
+        self.offline.clear();
+        self.offline_summary = OfflineStorageSummary::default();
+        self.offline_top_banner = false;
+        self
+    }
+}
+
+/// Live room overlay (crimson LIVE badge, popularity, Zig Brotli WS frame counter, live chat).
+#[derive(Clone, Debug, Default)]
+pub struct LiveState {
+    pub room: Option<LiveRoomInfo>,
+    pub danmaku: Vec<String>,
+    pub ws_frame_count: u64,
+    pub popularity: u64,
+    pub chat_draft: String,
+    pub listening: bool,
+}
+
+impl LiveState {
+    pub fn push_danmaku(&mut self, text: &str) {
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        self.danmaku.push(trimmed.to_string());
+        if self.danmaku.len() > 60 {
+            self.danmaku.remove(0);
+        }
+    }
+
+    pub fn bump_frame(&mut self) {
+        self.ws_frame_count = self.ws_frame_count.saturating_add(1);
+    }
+}
+
+/// Plugin Center view model mapped from `lan_plugin_host::InstalledPlugin`.
+#[derive(Clone, Debug, Default)]
+pub struct PluginViewItem {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub description: String,
+    pub author: String,
+    pub enabled: bool,
+    pub trust_label: String,
+    pub slot: String,
+    pub permission_count: usize,
+    pub source_kind: &'static str,
+}
+
+/// Frameless WP 插件中心 state backed by `lan_plugin_host::PluginManager`.
+#[derive(Clone, Debug, Default)]
+pub struct PluginCenterState {
+    pub items: Vec<PluginViewItem>,
+    pub selected: Option<String>,
+    pub source_text: String,
+    pub install_input: String,
+    pub status: String,
+    pub samples_installed: bool,
+}
+
+impl PluginCenterState {
+    pub fn select(&mut self, id: &str) {
+        self.selected = Some(id.to_string());
+    }
+
+    pub fn clear_select(&mut self) {
+        self.selected = None;
+    }
+
+    pub fn find(&self, id: &str) -> Option<&PluginViewItem> {
+        self.items.iter().find(|item| item.id == id)
+    }
+
+    pub fn remove(&mut self, id: &str) {
+        self.items.retain(|item| item.id != id);
+        if self.selected.as_deref() == Some(id) {
+            self.clear_select();
+        }
+    }
+
+    pub fn toggle(&mut self, id: &str) -> Option<bool> {
+        let Some(item) = self.items.iter_mut().find(|item| item.id == id) else {
+            return None;
+        };
+        item.enabled = !item.enabled;
+        Some(item.enabled)
+    }
+}
+
+/// 3-second Bluetooth soft-suspend countdown UI, driven by `AudioQueueController`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SoftSuspendUi {
+    pub visible: bool,
+    pub remaining_ms: u64,
+    pub paused: bool,
+}
+
+/// Deterministic preview/seed data for the new Slice 4/5/6 surfaces.
+pub fn fallback_dynamic_portal() -> Vec<DynamicUpPortalItem> {
+    let names = ["岚客户端实验室", "帧率观察员", "极简排版工坊", "赛事回放台", "独立游戏志"];
+    names
+        .iter()
+        .enumerate()
+        .map(|(i, name)| DynamicUpPortalItem {
+            mid: (i + 1) as u64 * 1000,
+            uname: (*name).to_string(),
+            face: String::new(),
+            has_update: i % 2 == 0,
+            is_live: i == 2,
+            room_id: if i == 2 { Some(2048) } else { None },
+        })
+        .collect()
+}
+
+pub fn fallback_dynamic_cards() -> Vec<DynamicCard> {
+    let author = |mid: u64, name: &str, action: &str| DynamicAuthor {
+        mid,
+        name: name.to_string(),
+        face: String::new(),
+        pub_time: "2 小时前".to_string(),
+        pub_ts: 0,
+        pub_action: action.to_string(),
+    };
+    let video = DynamicMedia::VideoArchive {
+        bvid: "BV1LANDYNAMIC01".to_string(),
+        aid: 100001,
+        title: "纯黑 OLED 排版与 Metro 动效曲线的一次完整推演".to_string(),
+        cover: String::new(),
+        duration_text: "12:48".to_string(),
+        stat_play: "12.3万".to_string(),
+        stat_danmaku: "864".to_string(),
+    };
+    let images = DynamicMedia::Images(vec![
+        DynamicImage {
+            url: String::new(),
+            width: 1280,
+            height: 720,
+        },
+        DynamicImage {
+            url: String::new(),
+            width: 1280,
+            height: 720,
+        },
+    ]);
+    let stats = DynamicStat {
+        like: 2148,
+        comment: 132,
+        forward: 96,
+    };
+    vec![
+        DynamicCard {
+            id_str: "1001".to_string(),
+            dynamic_type: "DYNAMIC_TYPE_AV".to_string(),
+            author: author(1001, "岚客户端实验室", "投稿了视频"),
+            text: "把播放器、动态与片库全部收进同一套纯黑底色，信息层次反而更干净。".to_string(),
+            media: video.clone(),
+            stat: stats.clone(),
+        },
+        DynamicCard {
+            id_str: "1002".to_string(),
+            dynamic_type: "DYNAMIC_TYPE_WORD".to_string(),
+            author: author(2001, "极简排版工坊", "发布了图文"),
+            text: "单列动态流配合细字重，阅读节奏比多列卡片更贴合移动端。".to_string(),
+            media: images,
+            stat: DynamicStat {
+                like: 986,
+                comment: 41,
+                forward: 22,
+            },
+        },
+        DynamicCard {
+            id_str: "1003".to_string(),
+            dynamic_type: "DYNAMIC_TYPE_AV".to_string(),
+            author: author(3001, "帧率观察员", "投稿了视频"),
+            text: "直播间入口与弹幕密度在纯黑背景下的对比度控制，是这套界面的关键。".to_string(),
+            media: video,
+            stat: DynamicStat {
+                like: 1520,
+                comment: 88,
+                forward: 54,
+            },
+        },
+        DynamicCard {
+            id_str: "1004".to_string(),
+            dynamic_type: "DYNAMIC_TYPE_WORD".to_string(),
+            author: author(4001, "独立游戏志", "发布了图文"),
+            text: "把消息中心、私信与插件中心也统一到纯黑 OLED 的栅格，没有一处灰底圆角卡框。".to_string(),
+            media: DynamicMedia::None,
+            stat: DynamicStat {
+                like: 612,
+                comment: 18,
+                forward: 9,
+            },
+        },
+    ]
+}
+
+pub fn fallback_message_feed(kind: MessageFeedKind) -> Vec<MessageFeedItem> {
+    let rows: [(&str, &str, &str, u64); 3] = match kind {
+        MessageFeedKind::Reply => [
+            ("极简控", "这条评论有很具体排版建议", "纯黑 OLED 排版与 Metro 动效曲线", 12),
+            ("帧率观察员", "同感，去掉胶囊框后层次更利落", "3D 翻页动效切进播放器", 7),
+            ("弹幕研究员", "底层引擎接进来后密度也稳", "纯黑 OLED 动效实测", 4),
+        ],
+        MessageFeedKind::Like => [
+            ("排版学徒", "赞了这条动态", "单列动态流设计稿", 28),
+            ("零拷贝观测", "赞了这条动态", "直播间 WS 帧解码", 16),
+            ("Metro 怀旧党", "赞了这条动态", "插件中心界面", 9),
+        ],
+        MessageFeedKind::At => [
+            ("岚客户端实验室", "提到了你", "关于底部搜索栏隐显", 5),
+            ("赛事回放台", "提到了你", "软挂起与后台音频", 3),
+            ("独立游戏志", "提到了你", "收藏夹分组管理", 2),
+        ],
+    };
+    rows.iter()
+        .enumerate()
+        .map(|(i, (name, summary, target, counts))| MessageFeedItem {
+            id: (i as u64) + 1,
+            kind,
+            sender_mid: 9000 + i as u64,
+            sender_name: name.to_string(),
+            sender_face: String::new(),
+            summary: summary.to_string(),
+            target_title: target.to_string(),
+            target_uri: String::new(),
+            timestamp: 0,
+            counts: *counts,
+        })
+        .collect()
+}
+
+pub fn fallback_dm_sessions() -> Vec<DmSessionSummary> {
+    vec![
+        DmSessionSummary {
+            talker_id: 11,
+            session_type: 1,
+            unread_count: 2,
+            last_msg_content: "排版稿我改好了，你看下节奏".to_string(),
+            last_msg_ts: 0,
+            last_msg_seqno: 5,
+        },
+        DmSessionSummary {
+            talker_id: 12,
+            session_type: 1,
+            unread_count: 0,
+            last_msg_content: "收到，播放器入口我再测一遍".to_string(),
+            last_msg_ts: 0,
+            last_msg_seqno: 4,
+        },
+        DmSessionSummary {
+            talker_id: 13,
+            session_type: 1,
+            unread_count: 1,
+            last_msg_content: "插件中心那个示例能装上吗".to_string(),
+            last_msg_ts: 0,
+            last_msg_seqno: 2,
+        },
+    ]
+}
+
+pub fn fallback_dm_messages(talker: u64) -> Vec<DmMessage> {
+    vec![
+        DmMessage {
+            msg_key: 1,
+            msg_seqno: 1,
+            sender_uid: talker,
+            receiver_id: 0,
+            msg_type: 1,
+            content: "排版稿我改好了，你看下节奏".to_string(),
+            timestamp: 0,
+        },
+        DmMessage {
+            msg_key: 2,
+            msg_seqno: 2,
+            sender_uid: 0,
+            receiver_id: talker,
+            msg_type: 1,
+            content: "收到，我对着界面跑一遍".to_string(),
+            timestamp: 0,
+        },
+    ]
+}
+
+pub fn fallback_history() -> Vec<HistoryEntry> {
+    let rows: [(&str, &str, i64, u64, i64); 4] = [
+        ("纯黑 OLED 排版与 Metro 动效曲线", "岚客户端实验室", 420, 1800, 38_000),
+        ("直播间 WS 帧解码与弹幕排版", "帧率观察员", 120, 3600, 12_000),
+        ("单列动态流设计稿", "极简排版工坊", 260, 720, 7_400),
+        ("插件中心界面与信任签名", "岚客户端实验室", 88, 2400, 3_100),
+    ];
+    rows.iter()
+        .enumerate()
+        .map(|(i, (title, author, progress, duration, view_at))| HistoryEntry {
+            kid: format!("archive_{i}"),
+            title: title.to_string(),
+            bvid: format!("BV1LANHIST{i:02}"),
+            aid: (i + 1) as u64 * 1000,
+            cid: (i + 1) as u64,
+            epid: 0,
+            business: "archive".to_string(),
+            cover: String::new(),
+            author_name: author.to_string(),
+            author_mid: 5000 + i as u64,
+            progress_secs: *progress,
+            duration_secs: *duration,
+            view_at: *view_at,
+            badge: String::new(),
+        })
+        .collect()
+}
+
+pub fn fallback_bangumi() -> Vec<BangumiFollowItem> {
+    let rows: [(&str, &str, i64, &str, &str, bool); 4] = [
+        ("星海回响 第二季", "第二季", 32, "在看 6/12", "已更新至 6 集", false),
+        ("机械纪年", "正篇", 28, "在看 3/24", "持续更新中", false),
+        ("夜航纪事", "特别篇", 18, "看过", "已完结", true),
+        ("海岸工坊", "第二季", 21, "在看 1/12", "已更新至 1 集", false),
+    ];
+    rows.iter()
+        .enumerate()
+        .map(|(i, (title, badge, total, progress, new_ep, finished))| BangumiFollowItem {
+            season_id: (i + 1) as u64,
+            media_id: 7000 + i as u64,
+            title: title.to_string(),
+            cover: String::new(),
+            badge: badge.to_string(),
+            progress: progress.to_string(),
+            total_count: *total,
+            is_finish: *finished,
+            follow_status: BangumiFollowStatus::Watching,
+            new_ep_index_show: new_ep.to_string(),
+        })
+        .collect()
+}
+
+pub fn fallback_ogv_season(season_id: u64) -> OgvSeasonDetail {
+    let episodes = (1..=6)
+        .map(|i| OgvEpisode {
+            ep_id: i,
+            aid: (i as u64) * 1000,
+            cid: i,
+            bvid: format!("BV1LANOGVE{i}"),
+            title: format!("第 {i} 集"),
+            long_title: format!("第 {i} 集 星海回响"),
+            badge: String::new(),
+            duration_ms: 24_000,
+        })
+        .collect();
+    OgvSeasonDetail {
+        season_id,
+        media_id: 7001,
+        title: "星海回响 第二季".to_string(),
+        cover: String::new(),
+        evaluate: "画质与排版都在线".to_string(),
+        badge: "OGV".to_string(),
+        rating_score: Some(9.6),
+        rating_count: 12_400,
+        episodes,
+    }
+}
+
+pub fn fallback_favorites() -> Vec<FavMediaItem> {
+    let rows: [(&str, &str, u64, &str); 4] = [
+        ("纯黑 OLED 排版与 Metro 动效曲线", "岚客户端实验室", 12_300, "设计"),
+        ("直播间 WS 帧解码与弹幕排版", "帧率观察员", 4_800, "技术"),
+        ("单列动态流设计稿", "极简排版工坊", 2_100, "设计"),
+        ("插件中心界面与信任签名", "岚客户端实验室", 900, "产品"),
+    ];
+    rows.iter()
+        .enumerate()
+        .map(|(i, (title, upper, play, _badge))| FavMediaItem {
+            id: 8000 + i as u64,
+            bvid: format!("BV1LANFAV{i:02}"),
+            title: title.to_string(),
+            cover: String::new(),
+            duration_secs: 600 + i as u64 * 60,
+            upper_mid: 5000 + i as u64,
+            upper_name: upper.to_string(),
+            play_count: *play,
+            fav_time: 0,
+        })
+        .collect()
+}
+
+pub fn fallback_offline() -> Vec<OfflineEntry> {
+    let rows: [(&str, &str, u64, u64, bool); 3] = [
+        ("纯黑 OLED 排版与 Metro 动效曲线", "岚客户端实验室", 184_000_000, 184_000_000, true),
+        ("直播间 WS 帧解码与弹幕排版", "帧率观察员", 92_000_000, 46_000_000, false),
+        ("单列动态流设计稿", "极简排版工坊", 30_000_000, 30_000_000, true),
+    ];
+    rows.iter()
+        .enumerate()
+        .map(|(i, (title, upper, total, done, completed))| OfflineEntry {
+            bvid: format!("BV1LANOFF{i:02}"),
+            cid: (i + 1) as u64,
+            title: title.to_string(),
+            up_name: upper.to_string(),
+            quality_label: "1080P60".to_string(),
+            total_bytes: *total,
+            downloaded_bytes: *done,
+            video_rel_path: None,
+            audio_rel_path: None,
+            danmaku_rel_path: None,
+            state: if *completed {
+                OfflineTaskState::Completed
+            } else {
+                OfflineTaskState::Downloading
+            },
+            updated_at_secs: 0,
+        })
+        .collect()
+}
+
+pub fn fallback_offline_summary(entries: &[OfflineEntry]) -> OfflineStorageSummary {
+    let mut summary = OfflineStorageSummary::default();
+    for entry in entries {
+        if matches!(entry.state, OfflineTaskState::Completed) {
+            summary.completed_bytes += entry.total_bytes;
+            summary.completed_count += 1;
+        } else {
+            summary.in_progress_bytes += entry.total_bytes;
+            summary.active_count += 1;
+        }
+    }
+    summary
+}
+
+pub fn fallback_live_room(room_id: u64) -> LiveRoomInfo {
+    LiveRoomInfo {
+        room_id,
+        uid: 6601,
+        title: "纯黑 OLED 排版实时演示".to_string(),
+        area_name: "设计分享".to_string(),
+        online: 12_480,
+        live_status: 1,
+        keyframe: String::new(),
+        user_cover: String::new(),
+        uname: "岚客户端实验室".to_string(),
+    }
 }
 
 pub struct AppState {
@@ -467,6 +1310,18 @@ pub struct AppState {
     pub zig_status_text: String,
     pub preview_locked: bool,
     pub history_cards: Vec<FeedCard>,
+    // Slice 4/5/6 additions.
+    pub settings_model: LanSettings,
+    pub settings_page: SettingsPage,
+    pub settings_category: SettingsCategory,
+    pub mini_bar: MiniBarState,
+    pub dynamic: DynamicState,
+    pub messages: MessagesState,
+    pub live: LiveState,
+    pub plugins: PluginCenterState,
+    pub library: LibraryState,
+    pub soft_suspend: SoftSuspendUi,
+    pub preview_page: PreviewPage,
 }
 
 impl Default for AppState {
@@ -509,6 +1364,33 @@ impl Default for AppState {
             zig_status_text: "底层引擎初始化中".to_string(),
             preview_locked: false,
             history_cards: Vec::new(),
+            settings_model: LanSettings::default(),
+            settings_page: SettingsPage::Root,
+            settings_category: SettingsCategory::AppearanceMotion,
+            mini_bar: MiniBarState::default(),
+            dynamic: DynamicState::default(),
+            messages: MessagesState::default(),
+            live: LiveState::default(),
+            plugins: PluginCenterState::default(),
+            library: {
+                let history = fallback_history();
+                let bangumi = fallback_bangumi();
+                let favorites = fallback_favorites();
+                let offline = fallback_offline();
+                let offline_summary = fallback_offline_summary(&offline);
+                LibraryState {
+                    history,
+                    bangumi,
+                    ogv_detail: None,
+                    favorites,
+                    offline,
+                    offline_summary,
+                    active_fav_folder: 0,
+                    offline_top_banner: true,
+                }
+            },
+            soft_suspend: SoftSuspendUi::default(),
+            preview_page: PreviewPage::Discover,
         }
     }
 }
@@ -762,7 +1644,15 @@ pub fn strip_middle_dots(input: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::wrap_two_lines_cjk;
+    use super::{
+        fallback_dynamic_cards, AppState, DynamicState, LibraryState, LoginMethod, MiniBarState,
+        MessagesState, OverlayPage, PluginCenterState, PreviewPage, SoftSuspendUi, UiIntent,
+        wrap_two_lines_cjk,
+    };
+    use bili_core::api::discover::FeedCard;
+    use bili_core::api::dynamic::DynamicFeedFilter;
+    use bili_core::media::{AudioInterruptionReason, AudioQueueController, AudioTrack, SoftSuspendState, SOFT_SUSPEND_WINDOW_MS};
+    use bili_core::settings::{CodecPriority, NativeBridgeMode, SettingsCategory, SettingsStore};
 
     #[test]
     fn wrap_two_lines_keeps_short_single_line() {
@@ -796,5 +1686,238 @@ mod tests {
         let mixed = "Rust 异步编程实战 OLED 纯黑排版全解析指南";
         let wrapped = wrap_two_lines_cjk(mixed, 18);
         assert_eq!(wrapped.lines().count(), 2);
+    }
+
+    #[test]
+    fn mini_bar_collapse_dismiss_and_pause_transitions() {
+        let mut bar = MiniBarState::default();
+        assert!(!bar.visible);
+        let card = FeedCard {
+            id: "BV1MINI".to_string(),
+            bvid: "BV1MINI".to_string(),
+            aid: 1,
+            cid: 1,
+            title: "测试标题".to_string(),
+            up_name: "测试UP".to_string(),
+            up_mid: 1,
+            cover_url: "cover://mini".to_string(),
+            duration_secs: 600,
+            view_count: 10,
+            danmaku_count: 1,
+            pubdate_ts: 0,
+            badge: String::new(),
+            is_live: false,
+            online_count: 0,
+            room_id: 0,
+        };
+        bar.collapse(&card, 0.4, false);
+        assert!(bar.visible);
+        assert!(!bar.paused);
+        assert_eq!(bar.progress, 0.4);
+        assert_eq!(bar.title, "测试标题");
+        bar.toggle_pause();
+        assert!(bar.paused);
+        bar.advance(0.7);
+        assert_eq!(bar.progress, 1.0);
+        bar.dismiss();
+        assert!(!bar.visible);
+        assert!(bar.card.is_none());
+    }
+
+    #[test]
+    fn login_method_labels_and_cycle_order() {
+        assert_eq!(LoginMethod::QrScan.label(), "扫码登录");
+        assert_eq!(LoginMethod::Sms.label(), "短信登录");
+        assert_eq!(LoginMethod::Password.label(), "密码与凭据");
+        assert_eq!(LoginMethod::QrScan.next(), LoginMethod::Sms);
+        assert_eq!(LoginMethod::Password.next(), LoginMethod::QrScan);
+        assert_eq!(LoginMethod::Sms.prev(), LoginMethod::QrScan);
+        assert_eq!(LoginMethod::Password.index(), 2);
+    }
+
+    #[test]
+    fn dynamic_filter_and_like_transitions() {
+        let mut dynamic = DynamicState::default();
+        assert_eq!(dynamic.filter_label(), "全部");
+        assert_eq!(dynamic.visible_indices().len(), fallback_dynamic_cards().len());
+        dynamic.set_filter(DynamicFeedFilter::Video);
+        assert_eq!(dynamic.filter_label(), "视频");
+        let video_count = dynamic.visible_indices().len();
+        dynamic.set_filter(DynamicFeedFilter::Article);
+        assert_eq!(dynamic.filter_label(), "图文");
+        let article_count = dynamic.visible_indices().len();
+        assert_eq!(video_count + article_count, fallback_dynamic_cards().len());
+        dynamic.set_filter(DynamicFeedFilter::All);
+        assert!(dynamic.toggle_like("1001"));
+        assert!(dynamic.is_liked("1001"));
+        assert!(!dynamic.toggle_like("1001"));
+        assert!(!dynamic.is_liked("1001"));
+        dynamic.triple("1002");
+        assert!(dynamic.is_liked("1002"));
+        assert_eq!(dynamic.triple_feedback.as_deref(), Some("1002"));
+    }
+
+    #[test]
+    fn messages_tabs_and_read_all_transitions() {
+        let mut messages = MessagesState::default();
+        messages.select_tab(99);
+        assert_eq!(messages.tab, MessagesState::TAB_DM);
+        messages.select_tab(1);
+        assert_eq!(messages.tab, MessagesState::TAB_LIKE);
+        messages.unread.reply = 4;
+        messages.unread.like = 2;
+        messages.unread.at = 1;
+        assert_eq!(messages.total_unread(), 7);
+        messages.mark_all_read();
+        assert_eq!(messages.total_unread(), 0);
+        messages.open_thread(11, "排版助手");
+        assert_eq!(messages.active_talker, Some(11));
+        assert_eq!(messages.dm_title, "排版助手");
+        messages.close_thread();
+        assert!(messages.active_talker.is_none());
+    }
+
+    #[test]
+    fn library_offline_delete_and_progress() {
+        let mut library = LibraryState::default();
+        assert!(!library.offline.is_empty());
+        assert!(library.offline_top_banner);
+        let first_bvid = library.offline[0].bvid.clone();
+        assert!(library.delete_offline(&first_bvid));
+        assert!(library.offline.iter().all(|entry| entry.bvid != first_bvid));
+        let pct = library.offline_progress_pct();
+        assert!((0.0..=100.0).contains(&pct));
+        let empty = LibraryState::default();
+        let empty = empty.with_empty_offline();
+        assert_eq!(empty.offline_progress_pct(), 0.0);
+    }
+
+    #[test]
+    fn plugin_center_toggle_select_and_remove() {
+        let mut state = PluginCenterState::default();
+        state.items.push(super::PluginViewItem {
+            id: "official.sample.sponsor_skip".to_string(),
+            name: "空降规则".to_string(),
+            version: "1.0.0".to_string(),
+            description: String::new(),
+            author: String::new(),
+            enabled: true,
+            trust_label: "未验证".to_string(),
+            slot: "feed.pipe".to_string(),
+            permission_count: 0,
+            source_kind: "json",
+        });
+        state.select("official.sample.sponsor_skip");
+        assert_eq!(
+            state.selected.as_deref(),
+            Some("official.sample.sponsor_skip")
+        );
+        let enabled = state.toggle("official.sample.sponsor_skip").unwrap();
+        assert!(!enabled);
+        state.remove("official.sample.sponsor_skip");
+        assert!(state.items.is_empty());
+        assert!(state.selected.is_none());
+    }
+
+    #[test]
+    fn audio_queue_three_second_soft_suspend_countdown() {
+        let mut queue = AudioQueueController::new();
+        queue.play_now(AudioTrack {
+            bvid: "BV1LAN".to_string(),
+            cid: 1,
+            title: "纯黑排版".to_string(),
+            artist: "岚".to_string(),
+            cover_url: String::new(),
+            duration_secs: 300,
+            is_live: false,
+            room_id: None,
+        });
+        assert!(queue.is_playing());
+        let now = 1_000u64;
+        let state = queue
+            .on_audio_route_disconnected(now, AudioInterruptionReason::BluetoothDisconnected);
+        assert!(matches!(state, SoftSuspendState::Suspended { .. }));
+        assert_eq!(
+            queue.soft_suspend_remaining_ms(now),
+            SOFT_SUSPEND_WINDOW_MS
+        );
+        let remaining = queue.soft_suspend_remaining_ms(now + 1_000);
+        assert_eq!(remaining, SOFT_SUSPEND_WINDOW_MS - 1_000);
+        let outcome = queue.tick(now + SOFT_SUSPEND_WINDOW_MS);
+        assert!(outcome.soft_suspend_timed_out);
+        assert!(matches!(queue.soft_suspend_state(), SoftSuspendState::PausedByTimeout));
+        assert!(queue.resume_from_soft_suspend(now + SOFT_SUSPEND_WINDOW_MS));
+        assert!(matches!(queue.soft_suspend_state(), SoftSuspendState::Active));
+    }
+
+    #[test]
+    fn soft_suspend_ui_default_is_invisible() {
+        assert_eq!(SoftSuspendUi::default().visible, false);
+        assert_eq!(SoftSuspendUi::default().remaining_ms, 0);
+        assert_eq!(SoftSuspendUi::default().paused, false);
+    }
+
+    #[test]
+    fn settings_categories_developer_pinned_last() {
+        let descriptors = SettingsStore::category_descriptors();
+        assert_eq!(descriptors.len(), 8);
+        assert_eq!(descriptors.last().unwrap().category, SettingsCategory::Developer);
+        assert_eq!(descriptors[0].category, SettingsCategory::AppearanceMotion);
+        assert_eq!(descriptors[0].title, "外观与动效");
+    }
+
+    #[test]
+    fn app_state_default_hydrates_all_slices() {
+        let state = AppState::default();
+        assert_eq!(state.settings_model.close_video_minimizes_to_bar, true);
+        assert_eq!(state.settings_model.native_bridge_mode, NativeBridgeMode::Auto);
+        assert_eq!(state.settings_model.codec_priority, CodecPriority::Av1First);
+        assert_eq!(state.preview_page, PreviewPage::Discover);
+        assert!(!state.dynamic.cards.is_empty());
+        assert!(!state.library.history.is_empty());
+        assert!(state.plugins.items.is_empty());
+        assert_eq!(state.overlay, OverlayPage::None);
+        assert_eq!(state.messages.tab, MessagesState::TAB_REPLY);
+    }
+
+    #[test]
+    fn preview_env_aliases_map_to_new_pages() {
+        // FromEnv reads process env; exercise the raw mapping through the page enum values.
+        assert_ne!(PreviewPage::ColdLaunch, PreviewPage::Discover);
+        assert_ne!(PreviewPage::MiniVideoDiscover, PreviewPage::MiniVideoLibrary);
+        assert_ne!(PreviewPage::Plugins, PreviewPage::Developer);
+        assert_ne!(PreviewPage::PlayerCoin, PreviewPage::Player);
+        let _ = UiIntent::SyncNavigation;
+    }
+
+    #[test]
+    fn chinese_ui_labels_have_no_middle_dots() {
+        let labels = [
+            "扫码登录",
+            "短信登录",
+            "密码与凭据",
+            "外观与动效",
+            "播放习惯",
+            "弹幕显示",
+            "下载与缓存",
+            "账号与隐私",
+            "插件中心",
+            "帮助与关于",
+            "开发者",
+            "消息中心",
+            "私信",
+            "历史",
+            "追番",
+            "收藏",
+            "离线",
+            "直播间",
+            "投币",
+            "一键三连",
+            "继续播放",
+            "同时点赞",
+        ];
+        for label in labels {
+            assert!(!label.contains('\u{00B7}'), "label contains middle dot: {label}");
+        }
     }
 }

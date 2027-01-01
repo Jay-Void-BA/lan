@@ -19,5 +19,6 @@ info_plist = "ios/Info.plist"
 makepad-widgets = { git = "https://github.com/makepad/makepad.git", rev = "15cf31c3a0f67f762acf7c382b8322554b6415d3", default-features = false, features = ["vector"] }
 bili-core = { path = "../bili-core" }
 lan-zig-ffi = { path = "../lan-zig-ffi" }
+lan-plugin-host = { path = "../lan-plugin-host" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs"] }
 crossbeam-channel = "0.5"

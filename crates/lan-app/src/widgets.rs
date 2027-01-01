@@ -46,6 +46,10 @@ script_mod! {
         width: 10 height: 10 viewbox: vec4(0 0 24 24)
         Path { d: "M6 4l14 8-14 8z" fill: false stroke: #xFFFFFF stroke_width: 2.0 stroke_linecap: "round" stroke_linejoin: "round" }
     }
+    mod.widgets.IconPauseMini = Vector {
+        width: 10 height: 10 viewbox: vec4(0 0 24 24)
+        Path { d: "M8 5v14M16 5v14" fill: false stroke: #xFFFFFF stroke_width: 2.6 stroke_linecap: "round" }
+    }
     mod.widgets.IconPlayStage = Vector {
         width: 18 height: 18 viewbox: vec4(0 0 24 24)
         Path { d: "M7 5l12 7-12 7z" fill: false stroke: #xFFFFFF stroke_width: 1.7 stroke_linecap: "round" stroke_linejoin: "round" }

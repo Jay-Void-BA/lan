@@ -9,27 +9,38 @@ use bili_core::api::danmaku::to_zig_danmaku_inputs;
 use bili_core::api::discover::{
     format_count_cn, format_duration, rgba_to_bgra_u32, DiscoverChannel, FeedCard,
 };
+use bili_core::api::dynamic::{DynamicFeedFilter, DynamicMedia};
+use bili_core::api::message::{DmMessage, MessageFeedKind};
 use bili_core::api::player::CommentSortMode;
 use bili_core::auth::QrPollState;
 use bili_core::config::AppBrandConfig;
+use bili_core::media::{AudioInterruptionReason, AudioTrack};
+use bili_core::settings::{CodecPriority, NativeBridgeMode, SettingsCategory, SettingsStore};
+use lan_plugin_host::{PluginManager, SourceKind, TrustBadge};
 use lan_zig_ffi::{DanmakuEngine, DanmakuInput, DanmakuViewport, MediaRingBuffer};
 use makepad_widgets::image_cache::ImageCacheImpl;
 use makepad_widgets::makepad_platform::event::TouchState;
 use makepad_widgets::*;
 
-use crate::bridge::{CoreBridge, CoreCommand, CoreEvent};
-use crate::state::{
-    compute_cover_height, compute_player_stage_height, fallback_comments, fallback_hot_words,
-    fallback_nested_replies, fallback_preview_card, parse_preview_window_size, strip_middle_dots,
-    truncate_display_width, CachedCoverTextures, DanmakuOverlayLine, LibrarySegment, OverlayPage,
-    PlayerHudKind, PlayerL2Tab, PlayerSheet, PlayerTab, PreviewConfig, PreviewPage, RootPivot,
-    UiIntent, ASPECT_OPTIONS, CODEC_OPTIONS, DM_AREA_OPTIONS, DM_AREA_RATIOS, DM_FONT_OPTIONS,
-    DM_FONT_PX, DM_OPACITY_OPTIONS, DM_SWATCH_HEX, QUALITY_OPTIONS, SPEED_OPTIONS,
-    SUBTITLE_OPTIONS, TIMER_OPTIONS,
+use crate::art::{
+    build_seed_texture, seed_poster_key, seed_video_key, SEED_POSTER_COUNT, SEED_VIDEO_COUNT,
 };
+use crate::bridge::{CoreBridge, CoreCommand, CoreEvent};
+use crate::mini_bar::MiniMotionWidget;
 use crate::qr_widget::QrCodeView;
+use crate::state::{
+    compute_cover_height, compute_player_stage_height, fallback_comments, fallback_dm_messages,
+    fallback_dm_sessions, fallback_hot_words, fallback_live_room, fallback_message_feed,
+    fallback_nested_replies, fallback_ogv_season, fallback_preview_card,
+    parse_preview_window_size, strip_middle_dots, truncate_display_width, CachedCoverTextures,
+    DanmakuOverlayLine, LibrarySegment, LoginMethod, OverlayPage, PlayerHudKind, PlayerL2Tab,
+    PlayerSheet, PlayerTab, PluginViewItem, PreviewConfig, PreviewPage, QrScanMode, RootPivot,
+    SettingsPage, UiIntent, ASPECT_OPTIONS, CODEC_OPTIONS, DM_AREA_OPTIONS, DM_AREA_RATIOS,
+    DM_FONT_OPTIONS, DM_FONT_PX, DM_OPACITY_OPTIONS, DM_SWATCH_HEX, QUALITY_OPTIONS,
+    SPEED_OPTIONS, SUBTITLE_OPTIONS, TIMER_OPTIONS,
+};
 use crate::theme::palette;
-use crate::turnstile::TurnstileView;
+use crate::turnstile::{TurnstileView, LAUNCH_STAGGER_STEP_S};
 use crate::widgets::set_wp_toggle_visual;
 use crate::App;
 
@@ -117,6 +128,13 @@ impl App {
         }
         self.state.preview_locked =
             preview.turnstile_deg.is_some() || preview.page != PreviewPage::Discover;
+        self.state.preview_page = preview.page;
+        self.state.auth.guest_draft_preserved = self.state.settings_model.guest_draft_preserve_12a;
+
+        // Deterministic pure-GPU procedural OLED textures for offline seed/preview surfaces.
+        self.seed_procedural_textures(cx);
+        self.init_slice_seed_state();
+        self.init_plugin_manager();
 
         // Kick off Discover channel load immediately on startup.
         self.request_channel(self.state.active_channel, 1, false);
@@ -125,19 +143,30 @@ impl App {
         self.apply_player_stage_height(cx);
         self.snap_search_hairline_accent(cx, false);
         self.sync_subchannel_bar(cx);
+        self.sync_dynamic_ui(cx);
         self.sync_library_segments(cx);
         self.sync_player_tabs(cx);
         self.sync_player_parts(cx);
         self.sync_player_l2_ui(cx);
         self.sync_settings_ui(cx);
+        self.sync_developer_ui(cx);
         self.sync_profile_ui(cx);
         self.sync_story_ui(cx);
+        self.sync_mini_bar_ui(cx);
+        self.sync_soft_suspend_ui(cx);
+        self.sync_messages_ui(cx);
+        self.sync_dm_ui(cx);
+        self.sync_live_ui(cx);
+        self.sync_plugins_ui(cx);
+        self.sync_login_ui(cx);
 
-        // Apply deterministic preview hooks or launch cold-launch stagger.
+        // Apply deterministic preview hooks or launch ceremonial cold-launch Turnstile wave.
         match preview.page {
             PreviewPage::Settings => {
                 self.state.active_pivot = RootPivot::Discover;
                 self.state.overlay = OverlayPage::Settings;
+                self.state.settings_page = SettingsPage::Root;
+                self.sync_settings_ui(cx);
                 self.sync_navigation(cx);
                 if preview.turnstile_deg.is_some() {
                     self.set_root_receded(cx, true);
@@ -149,16 +178,31 @@ impl App {
                     true,
                 );
             }
-            PreviewPage::Player => {
+            PreviewPage::Developer => {
+                self.state.active_pivot = RootPivot::Discover;
+                self.state.overlay = OverlayPage::Settings;
+                self.state.settings_page = SettingsPage::Developer;
+                self.sync_settings_ui(cx);
+                self.sync_developer_ui(cx);
+                self.sync_navigation(cx);
+                self.set_turnstile_state(cx, ids!(settings_turnstile), preview.turnstile_deg, true);
+            }
+            PreviewPage::Player | PreviewPage::PlayerCoin => {
                 self.state.active_pivot = RootPivot::Discover;
                 self.state.overlay = OverlayPage::Player;
                 self.state.player.preview_pending_first_card = true;
                 let fallback = fallback_preview_card();
                 self.populate_player_from_card(cx, &fallback, false);
                 self.state.player.comments = fallback_comments();
-                self.state.player.sheet = preview.player_sheet;
+                self.state.player.sheet = if preview.page == PreviewPage::PlayerCoin {
+                    self.state.player.coin_picker_count = 2;
+                    self.state.player.coin_picker_also_like = true;
+                    PlayerSheet::Coin
+                } else {
+                    preview.player_sheet
+                };
                 self.state.player.hud_kind = preview.player_hud;
-                match preview.player_sheet {
+                match self.state.player.sheet {
                     PlayerSheet::Replies => {
                         if let Some(root) = self.state.player.comments.first().cloned() {
                             self.state.player.nested_replies = fallback_nested_replies(&root);
@@ -204,18 +248,10 @@ impl App {
             PreviewPage::Login => {
                 self.state.active_pivot = RootPivot::Discover;
                 self.state.overlay = OverlayPage::Login;
-                const PREVIEW_QR_URL: &str = "https://passport.bilibili.com/h5-app/passport/login/scan?navhide=1&qrcode_key=lan_preview_v3_demo_key_20261227";
-                if let Some(mut qr) = self
-                    .ui
-                    .widget(cx, ids!(login_qr_view))
-                    .borrow_mut::<QrCodeView>()
-                {
-                    if qr.set_qr_url(cx, PREVIEW_QR_URL).is_ok() {
-                        self.ui.view(cx, ids!(login_qr_wrap)).set_visible(cx, true);
-                    }
-                }
-                self.state.auth.qr_status_text =
-                    "请使用哔哩哔哩手机端扫描上方二维码".to_string();
+                self.state.auth.login_method = LoginMethod::QrScan;
+                self.state.auth.qr_scan_mode = QrScanMode::AndroidHd;
+                self.state.auth.guest_draft_preserved = true;
+                self.apply_login_qr_preview(cx);
                 self.sync_login_ui(cx);
                 self.sync_navigation(cx);
             }
@@ -232,22 +268,28 @@ impl App {
                 self.sync_story_ui(cx);
                 self.sync_story_layer_position(cx);
             }
-            PreviewPage::Dynamic => {
+            PreviewPage::Dynamic | PreviewPage::DynamicFeed => {
                 self.state.active_pivot = RootPivot::Dynamic;
                 self.state.overlay = OverlayPage::None;
                 self.pivot_parallax_offset = Self::pivot_anchor_offset(RootPivot::Dynamic);
                 self.pivot_parallax_target = self.pivot_parallax_offset;
                 self.apply_pivot_parallax(cx);
+                self.sync_dynamic_ui(cx);
                 self.sync_navigation(cx);
             }
-            PreviewPage::Library => {
+            PreviewPage::Library | PreviewPage::LibraryBangumi | PreviewPage::LibraryOffline => {
                 self.state.active_pivot = RootPivot::Library;
                 self.state.overlay = OverlayPage::None;
+                self.state.library_segment = match preview.page {
+                    PreviewPage::LibraryBangumi => LibrarySegment::Bangumi,
+                    PreviewPage::LibraryOffline => LibrarySegment::Offline,
+                    _ => LibrarySegment::History,
+                };
                 self.pivot_parallax_offset = Self::pivot_anchor_offset(RootPivot::Library);
                 self.pivot_parallax_target = self.pivot_parallax_offset;
                 self.apply_pivot_parallax(cx);
-                self.sync_navigation(cx);
                 self.sync_library_segments(cx);
+                self.sync_navigation(cx);
             }
             PreviewPage::Profile => {
                 self.state.active_pivot = RootPivot::Profile;
@@ -255,7 +297,102 @@ impl App {
                 self.pivot_parallax_offset = Self::pivot_anchor_offset(RootPivot::Profile);
                 self.pivot_parallax_target = self.pivot_parallax_offset;
                 self.apply_pivot_parallax(cx);
+                self.sync_profile_ui(cx);
                 self.sync_navigation(cx);
+            }
+            PreviewPage::Messages => {
+                self.state.active_pivot = RootPivot::Dynamic;
+                self.state.overlay = OverlayPage::Messages;
+                self.state.messages.tab = 0;
+                self.sync_messages_ui(cx);
+                self.sync_navigation(cx);
+                self.set_turnstile_state(
+                    cx,
+                    ids!(messages_turnstile),
+                    preview.turnstile_deg,
+                    true,
+                );
+            }
+            PreviewPage::DmThread => {
+                self.state.active_pivot = RootPivot::Dynamic;
+                self.state.overlay = OverlayPage::DmThread;
+                self.state.messages.open_thread(11, "极简排版工坊");
+                self.state.messages.dm_messages = fallback_dm_messages(11);
+                self.sync_dm_ui(cx);
+                self.sync_navigation(cx);
+                self.set_turnstile_state(cx, ids!(dm_turnstile), preview.turnstile_deg, true);
+            }
+            PreviewPage::LiveRoom => {
+                self.state.active_pivot = RootPivot::Discover;
+                self.state.overlay = OverlayPage::LiveRoom;
+                self.sync_live_ui(cx);
+                self.sync_navigation(cx);
+                self.set_turnstile_state(cx, ids!(live_turnstile), preview.turnstile_deg, true);
+            }
+            PreviewPage::Plugins => {
+                self.state.active_pivot = RootPivot::Profile;
+                self.state.overlay = OverlayPage::Plugins;
+                if self.state.plugins.items.is_empty() {
+                    self.install_sample_plugins(cx);
+                }
+                self.sync_plugins_ui(cx);
+                self.sync_navigation(cx);
+                self.set_turnstile_state(cx, ids!(plugins_turnstile), preview.turnstile_deg, true);
+            }
+            PreviewPage::ColdLaunch => {
+                self.state.active_pivot = RootPivot::Discover;
+                self.state.overlay = OverlayPage::None;
+                self.sync_navigation(cx);
+                self.sync_subchannel_bar(cx);
+                if let Some(mut ts) = self
+                    .ui
+                    .widget(cx, ids!(root_launch_turnstile))
+                    .borrow_mut::<TurnstileView>()
+                {
+                    ts.set_reduce_motion(false);
+                    ts.lock_launch_preview(cx, 0.30);
+                }
+                self.apply_cold_launch_stagger(cx, 0.30);
+            }
+            PreviewPage::MiniVideoDiscover => {
+                self.state.active_pivot = RootPivot::Discover;
+                self.state.overlay = OverlayPage::None;
+                let mut card = fallback_preview_card();
+                card.cover_url = seed_video_key(0);
+                self.state.mini_bar.collapse(&card, 0.42, false);
+                self.mini_bar_clock = 1.2;
+                self.sync_mini_bar_ui(cx);
+                self.sync_navigation(cx);
+                self.sync_subchannel_bar(cx);
+            }
+            PreviewPage::MiniVideoLibrary => {
+                self.state.active_pivot = RootPivot::Library;
+                self.state.overlay = OverlayPage::None;
+                self.state.library_segment = LibrarySegment::History;
+                let mut card = fallback_preview_card();
+                card.cover_url = seed_video_key(2);
+                self.state.mini_bar.collapse(&card, 0.64, false);
+                self.mini_bar_clock = 2.4;
+                self.pivot_parallax_offset = Self::pivot_anchor_offset(RootPivot::Library);
+                self.pivot_parallax_target = self.pivot_parallax_offset;
+                self.apply_pivot_parallax(cx);
+                self.sync_library_segments(cx);
+                self.sync_mini_bar_ui(cx);
+                self.sync_navigation(cx);
+            }
+            PreviewPage::SoftSuspend => {
+                self.state.active_pivot = RootPivot::Discover;
+                self.state.overlay = OverlayPage::None;
+                self.state.soft_suspend.visible = true;
+                self.state.soft_suspend.remaining_ms = 2400;
+                self.state.soft_suspend.paused = false;
+                let mut card = fallback_preview_card();
+                card.cover_url = seed_video_key(0);
+                self.state.mini_bar.collapse(&card, 0.38, false);
+                self.sync_soft_suspend_ui(cx);
+                self.sync_mini_bar_ui(cx);
+                self.sync_navigation(cx);
+                self.sync_subchannel_bar(cx);
             }
             PreviewPage::Discover => {
                 self.state.active_pivot = RootPivot::Discover;
@@ -274,14 +411,20 @@ impl App {
                     self.ui
                         .widget(cx, ids!(player_turnstile))
                         .set_visible(cx, false);
-                    if !preview.simulate_safe_area {
+                    if !preview.simulate_safe_area && self.state.settings_model.launch_stagger {
+                        self.cold_launch_active = true;
+                        self.cold_launch_elapsed_s = 0.0;
+                        self.cold_launch_last_time = None;
                         if let Some(mut ts) = self
                             .ui
                             .widget(cx, ids!(root_launch_turnstile))
                             .borrow_mut::<TurnstileView>()
                         {
+                            ts.set_reduce_motion(!self.state.settings.turnstile_3d);
                             ts.trigger_cold_launch(cx);
                         }
+                        self.apply_cold_launch_stagger(cx, 0.0);
+                        self.anim_next_frame = cx.new_next_frame();
                     }
                 }
             }
@@ -439,7 +582,7 @@ impl App {
             .label(cx, ids!(about_license_note))
             .set_text(cx, &note);
         self.ui
-            .label(cx, ids!(profile_zig_status))
+            .label(cx, ids!(dev_zig_status))
             .set_text(cx, &self.state.zig_status_text);
         let diag = if self.state.zig_ring_ok && self.state.zig_danmaku_ok {
             "zig-core 弹幕 + 蒙版 + 64 KiB 环形缓冲就绪"
@@ -855,6 +998,60 @@ impl App {
             };
             self.last_anim_time = Some(ne.time);
 
+            // Ceremonial staggered cold-launch wave (~1.05s total across bands).
+            if self.cold_launch_active {
+                let ldt = match self.cold_launch_last_time {
+                    Some(prev) => (ne.time - prev).clamp(0.0, 0.05),
+                    None => dt,
+                };
+                self.cold_launch_last_time = Some(ne.time);
+                self.cold_launch_elapsed_s += ldt;
+                let total_s = 0.70 + LAUNCH_STAGGER_STEP_S * 4.0;
+                let norm = (self.cold_launch_elapsed_s / total_s).clamp(0.0, 1.0);
+                self.apply_cold_launch_stagger(cx, norm as f32);
+                if norm >= 1.0 {
+                    self.cold_launch_active = false;
+                    self.cold_launch_last_time = None;
+                } else {
+                    need_next = true;
+                }
+            }
+
+            // Live mini-video bar pure-GPU motion clock while playing; frozen when paused.
+            if self.state.mini_bar.visible && self.state.overlay == OverlayPage::None {
+                let animate = !self.state.mini_bar.paused
+                    && self.state.settings_model.mini_bar_live_video_preview;
+                if animate {
+                    self.mini_bar_clock = (self.mini_bar_clock + dt as f32) % 60.0;
+                    self.state.mini_bar.advance(dt as f32 * 0.008);
+                    self.update_mini_motion_and_progress(cx, true);
+                    need_next = true;
+                } else {
+                    self.update_mini_motion_and_progress(cx, false);
+                }
+            }
+
+            // Bluetooth 3-second soft-suspend countdown.
+            if self.state.soft_suspend.visible && !self.state.preview_locked {
+                let now_ms = self.monotonic_ms();
+                let outcome = self.audio_queue.tick(now_ms);
+                if outcome.soft_suspend_timed_out {
+                    self.state.soft_suspend.visible = false;
+                    self.state.soft_suspend.remaining_ms = 0;
+                    self.state.soft_suspend.paused = true;
+                    self.state.player.playing = false;
+                    self.state.mini_bar.paused = true;
+                    self.sync_soft_suspend_ui(cx);
+                    self.sync_mini_bar_ui(cx);
+                    self.show_toast(cx, "蓝牙已断开，播放已暂停");
+                } else {
+                    let rem = self.audio_queue.soft_suspend_remaining_ms(now_ms);
+                    self.state.soft_suspend.remaining_ms = rem;
+                    self.sync_soft_suspend_ui(cx);
+                    need_next = true;
+                }
+            }
+
             // Damped Pivot header parallax bounce settle.
             let p_diff = self.pivot_parallax_target - self.pivot_parallax_offset;
             if p_diff.abs() > 0.25 {
@@ -944,6 +1141,11 @@ impl App {
             Event::TouchUpdate(te) if te.touches.first().is_some_and(|t| matches!(t.state, TouchState::Start))
         ) || matches!(event, Event::MouseDown(_));
         if interrupt_launch {
+            if self.cold_launch_active {
+                self.cold_launch_active = false;
+                self.cold_launch_last_time = None;
+                self.apply_cold_launch_stagger(cx, 1.0);
+            }
             if let Some(mut ts) = self
                 .ui
                 .widget(cx, ids!(root_launch_turnstile))
@@ -1077,6 +1279,48 @@ impl App {
                 let raw = cookie_in.text();
                 self.submit_cookie_import(cx, &raw);
             }
+            let phone_in = self.ui.text_input(cx, ids!(login_sms_phone_input));
+            if phone_in.changed(actions).is_some() {
+                self.state.auth.phone = phone_in.text();
+            }
+            let code_in = self.ui.text_input(cx, ids!(login_sms_code_input));
+            if code_in.changed(actions).is_some() {
+                self.state.auth.sms_code = code_in.text();
+            }
+            let pass_in = self.ui.text_input(cx, ids!(login_pwd_pass_input));
+            if pass_in.changed(actions).is_some() {
+                self.state.auth.password = pass_in.text();
+            }
+        }
+        if self.state.overlay == OverlayPage::DmThread {
+            let dm_in = self.ui.text_input(cx, ids!(dm_input));
+            if dm_in.changed(actions).is_some() {
+                self.state.messages.dm_draft = dm_in.text();
+            }
+            if dm_in.returned(actions).is_some() {
+                self.state.messages.dm_draft = dm_in.text();
+                self.send_dm_draft(cx);
+            }
+        }
+        if self.state.overlay == OverlayPage::LiveRoom {
+            let chat_in = self.ui.text_input(cx, ids!(live_chat_input));
+            if chat_in.changed(actions).is_some() {
+                self.state.live.chat_draft = chat_in.text();
+            }
+            if chat_in.returned(actions).is_some() {
+                self.state.live.chat_draft = chat_in.text();
+                self.send_live_chat(cx);
+            }
+        }
+        if self.state.overlay == OverlayPage::Plugins {
+            let imp_in = self.ui.text_input(cx, ids!(plugin_import_input));
+            if imp_in.changed(actions).is_some() {
+                self.state.plugins.install_input = imp_in.text();
+            }
+            if imp_in.returned(actions).is_some() {
+                let raw = imp_in.text();
+                self.install_plugin_from_input(cx, &raw);
+            }
         }
         if self.state.overlay == OverlayPage::Player
             && self.state.player.sheet == PlayerSheet::Composer
@@ -1093,38 +1337,25 @@ impl App {
     }
 
     pub fn handle_ui_hits(&mut self, cx: &mut Cx, event: &Event) {
+        // Global top Bluetooth soft-suspend resume button.
+        if self.state.soft_suspend.visible
+            && self.tapped(cx, event, ids!(soft_suspend_resume_btn))
+        {
+            let now_ms = self.monotonic_ms();
+            self.audio_queue.resume_from_soft_suspend(now_ms);
+            self.state.soft_suspend.visible = false;
+            self.state.soft_suspend.paused = false;
+            self.state.soft_suspend.remaining_ms = 0;
+            self.state.mini_bar.paused = false;
+            self.sync_soft_suspend_ui(cx);
+            self.sync_mini_bar_ui(cx);
+            self.show_toast(cx, "已恢复播放");
+            return;
+        }
+
         match self.state.overlay {
             OverlayPage::Settings => {
-                if self.tapped(cx, event, ids!(settings_back_btn)) {
-                    self.close_overlay(cx);
-                } else if self.tapped(cx, event, ids!(row_toggle_turnstile)) {
-                    self.state.settings.turnstile_3d = !self.state.settings.turnstile_3d;
-                    let reduce = !self.state.settings.turnstile_3d;
-                    for id in [ids!(settings_turnstile), ids!(player_turnstile)] {
-                        if let Some(mut ts) = self.ui.widget(cx, id).borrow_mut::<TurnstileView>() {
-                            ts.set_reduce_motion(reduce);
-                        }
-                    }
-                    self.sync_settings_ui(cx);
-                    self.ui.redraw(cx);
-                } else if self.tapped(cx, event, ids!(row_toggle_search_hide)) {
-                    self.state.settings.search_auto_hide = !self.state.settings.search_auto_hide;
-                    if !self.state.settings.search_auto_hide {
-                        self.state.search_dock_tucked = false;
-                        self.sync_search_dock_visibility(cx);
-                    }
-                    self.sync_settings_ui(cx);
-                    self.ui.redraw(cx);
-                } else if self.tapped(cx, event, ids!(row_toggle_landscape)) {
-                    self.state.settings.landscape_top_social =
-                        !self.state.settings.landscape_top_social;
-                    self.sync_settings_ui(cx);
-                    self.ui.redraw(cx);
-                } else if self.tapped(cx, event, ids!(row_toggle_double_back)) {
-                    self.state.settings.double_back_exit = !self.state.settings.double_back_exit;
-                    self.sync_settings_ui(cx);
-                    self.ui.redraw(cx);
-                }
+                self.handle_settings_hits(cx, event);
                 return;
             }
             OverlayPage::Player => {
@@ -1139,7 +1370,52 @@ impl App {
                 self.handle_login_hits(cx, event);
                 return;
             }
+            OverlayPage::Messages => {
+                self.handle_messages_hits(cx, event);
+                return;
+            }
+            OverlayPage::DmThread => {
+                self.handle_dm_hits(cx, event);
+                return;
+            }
+            OverlayPage::LiveRoom => {
+                self.handle_live_hits(cx, event);
+                return;
+            }
+            OverlayPage::Plugins => {
+                self.handle_plugins_hits(cx, event);
+                return;
+            }
             OverlayPage::None => {}
+        }
+
+        // Bottom Option B live mini-video bar hits (when visible on root pivots).
+        if self.state.mini_bar.visible && self.state.active_pivot != RootPivot::Story {
+            if self.tapped(cx, event, ids!(mini_play_btn)) {
+                self.state.mini_bar.toggle_pause();
+                self.sync_mini_bar_ui(cx);
+                self.anim_next_frame = cx.new_next_frame();
+                self.ui.redraw(cx);
+                return;
+            } else if self.tapped(cx, event, ids!(mini_dismiss_btn)) {
+                self.state.mini_bar.dismiss();
+                self.sync_mini_bar_ui(cx);
+                self.sync_search_dock_visibility(cx);
+                self.ui.redraw(cx);
+                return;
+            } else if self.tapped(cx, event, ids!(mini_thumb_box))
+                || self.tapped(cx, event, ids!(mini_text_col))
+            {
+                if let Some(card) = self.state.mini_bar.card.clone() {
+                    let paused = self.state.mini_bar.paused;
+                    self.state.mini_bar.visible = false;
+                    self.sync_mini_bar_ui(cx);
+                    self.open_player(cx, card);
+                    self.state.player.playing = !paused;
+                    self.sync_player_progress_ui(cx);
+                }
+                return;
+            }
         }
 
         // Story layer hits.
@@ -1189,35 +1465,23 @@ impl App {
                     self.switch_channel(cx, DiscoverChannel::Partition);
                 } else if self.tapped(cx, event, ids!(sub_live)) {
                     self.switch_channel(cx, DiscoverChannel::Live);
-                } else if self.tapped(cx, event, ids!(search_settings_btn)) {
-                    self.open_settings(cx);
                 } else if self.tapped(cx, event, ids!(search_trigger)) {
                     self.snap_search_hairline_accent(cx, true);
                     self.open_search(cx);
                 }
             }
             RootPivot::Dynamic => {
-                if self.tapped(cx, event, ids!(dynamic_login_btn)) {
-                    self.open_login(cx);
-                } else if self.tapped(cx, event, ids!(dynamic_back_discover_btn)) {
-                    self.switch_root_pivot(cx, RootPivot::Discover);
-                }
+                self.handle_dynamic_hits(cx, event);
             }
             RootPivot::Library => {
-                if self.tapped(cx, event, ids!(seg_history)) {
-                    self.switch_library_segment(cx, LibrarySegment::History);
-                } else if self.tapped(cx, event, ids!(seg_bangumi)) {
-                    self.switch_library_segment(cx, LibrarySegment::Bangumi);
-                } else if self.tapped(cx, event, ids!(seg_favorites)) {
-                    self.switch_library_segment(cx, LibrarySegment::Favorites);
-                } else if self.tapped(cx, event, ids!(seg_offline)) {
-                    self.switch_library_segment(cx, LibrarySegment::Offline);
-                } else if self.tapped(cx, event, ids!(library_login_btn)) {
-                    self.open_login(cx);
-                }
+                self.handle_library_hits(cx, event);
             }
             RootPivot::Profile => {
-                if self.tapped(cx, event, ids!(profile_settings_row)) {
+                if self.tapped(cx, event, ids!(profile_messages_row)) {
+                    self.open_messages(cx);
+                } else if self.tapped(cx, event, ids!(profile_plugins_row)) {
+                    self.open_plugins(cx);
+                } else if self.tapped(cx, event, ids!(profile_settings_row)) {
                     self.open_settings(cx);
                 } else if self.tapped(cx, event, ids!(profile_login_btn)) {
                     self.open_login(cx);
@@ -1225,10 +1489,6 @@ impl App {
                     if let Some(bridge) = &self.bridge {
                         bridge.send(CoreCommand::Logout);
                     }
-                } else if self.tapped(cx, event, ids!(profile_accounts_row)) {
-                    self.show_toast(cx, "多账号路由已按主账号与独立取流隔离");
-                } else if self.tapped(cx, event, ids!(profile_zig_row)) {
-                    self.show_toast(cx, &self.state.zig_status_text.clone());
                 }
             }
             RootPivot::Story => {}
@@ -1302,6 +1562,10 @@ impl App {
                 self.state.player.sheet = PlayerSheet::None;
                 self.sync_player_sheets_ui(cx);
                 self.show_toast(cx, "已复制视频链接");
+            } else if self.tapped(cx, event, ids!(l2_open_report_btn)) {
+                self.state.player.sheet = PlayerSheet::Report;
+                self.sync_player_sheets_ui(cx);
+                self.ui.redraw(cx);
             } else {
                 for (i, id) in [
                     ids!(l2_speed_0),
@@ -1491,6 +1755,15 @@ impl App {
             return;
         }
 
+        // Priority 4: Social write sheets (Coin / Fav / Report).
+        if matches!(
+            self.state.player.sheet,
+            PlayerSheet::Coin | PlayerSheet::Fav | PlayerSheet::Report
+        ) {
+            self.handle_player_social_sheet_hits(cx, event);
+            return;
+        }
+
         // Single-finger stage gestures (brightness / volume / seek preview / long-press 2.0x).
         if self.state.player.sheet == PlayerSheet::None {
             self.handle_player_stage_gesture(cx, event);
@@ -1553,12 +1826,12 @@ impl App {
             self.sync_player_ui(cx);
             self.ui.redraw(cx);
         } else if self.tapped(cx, event, ids!(p_act_coin)) {
-            self.state.player.coined = !self.state.player.coined;
-            self.sync_player_ui(cx);
+            self.state.player.sheet = PlayerSheet::Coin;
+            self.sync_player_sheets_ui(cx);
             self.ui.redraw(cx);
         } else if self.tapped(cx, event, ids!(p_act_fav)) {
-            self.state.player.faved = !self.state.player.faved;
-            self.sync_player_ui(cx);
+            self.state.player.sheet = PlayerSheet::Fav;
+            self.sync_player_sheets_ui(cx);
             self.ui.redraw(cx);
         } else if self.tapped(cx, event, ids!(p_act_share)) {
             self.show_toast(cx, "已复制视频链接");
@@ -1833,10 +2106,47 @@ impl App {
     fn handle_login_hits(&mut self, cx: &mut Cx, event: &Event) {
         if self.tapped(cx, event, ids!(login_close_btn)) {
             self.close_overlay(cx);
+        } else if self.tapped(cx, event, ids!(login_tab_qr)) {
+            self.state.auth.login_method = LoginMethod::QrScan;
+            self.sync_login_ui(cx);
+            self.ui.redraw(cx);
+        } else if self.tapped(cx, event, ids!(login_tab_sms)) {
+            self.state.auth.login_method = LoginMethod::Sms;
+            self.sync_login_ui(cx);
+            self.ui.redraw(cx);
+        } else if self.tapped(cx, event, ids!(login_tab_pwd)) {
+            self.state.auth.login_method = LoginMethod::Password;
+            self.sync_login_ui(cx);
+            self.ui.redraw(cx);
+        } else if self.tapped(cx, event, ids!(login_qr_mode_hd)) {
+            self.state.auth.qr_scan_mode = QrScanMode::AndroidHd;
+            self.apply_login_qr_preview(cx);
+            self.sync_login_ui(cx);
+            self.ui.redraw(cx);
+        } else if self.tapped(cx, event, ids!(login_qr_mode_web)) {
+            self.state.auth.qr_scan_mode = QrScanMode::WebScan;
+            self.apply_login_qr_preview(cx);
+            self.sync_login_ui(cx);
+            self.ui.redraw(cx);
+        } else if self.tapped(cx, event, ids!(login_qr_mode_scan)) {
+            self.state.auth.qr_scan_mode = QrScanMode::AuthorizeOtherDevice;
+            self.apply_login_qr_preview(cx);
+            self.sync_login_ui(cx);
+            self.ui.redraw(cx);
+        } else if self.tapped(cx, event, ids!(login_qr_mode_transfer)) {
+            self.state.auth.qr_scan_mode = QrScanMode::DeviceMigration;
+            self.apply_login_qr_preview(cx);
+            self.sync_login_ui(cx);
+            self.ui.redraw(cx);
         } else if self.tapped(cx, event, ids!(login_qr_btn)) {
             self.state.auth.busy = true;
             self.state.auth.error = None;
-            self.state.auth.qr_status_text = "正在请求 Web 扫码凭据".to_string();
+            self.state.auth.qr_status_text = match self.state.auth.qr_scan_mode {
+                QrScanMode::AndroidHd => "正在请求 Android HD 扫码凭据".to_string(),
+                QrScanMode::WebScan => "正在请求 Web 扫码凭据".to_string(),
+                QrScanMode::AuthorizeOtherDevice => "请打开扫描器授权其他设备".to_string(),
+                QrScanMode::DeviceMigration => "正在生成设备加密迁移二维码".to_string(),
+            };
             if let Some(bridge) = &self.bridge {
                 bridge.send(CoreCommand::RequestWebQr);
             }
@@ -1857,6 +2167,39 @@ impl App {
                 self.sync_login_ui(cx);
                 self.ui.redraw(cx);
             }
+        } else if self.tapped(cx, event, ids!(login_sms_captcha_btn)) {
+            self.state.auth.sms_sent = false;
+            self.state.auth.sms_status = "请在系统可见验证窗口完成人机验证后再获取短信".to_string();
+            self.sync_login_ui(cx);
+            self.show_toast(cx, "已请求打开系统可见验证窗口");
+        } else if self.tapped(cx, event, ids!(login_sms_submit_btn)) {
+            let phone = self.ui.text_input(cx, ids!(login_sms_phone_input)).text();
+            let code = self.ui.text_input(cx, ids!(login_sms_code_input)).text();
+            self.state.auth.phone = phone.clone();
+            self.state.auth.sms_code = code.clone();
+            if phone.trim().len() < 6 || code.trim().len() < 4 {
+                self.state.auth.error = Some("请输入有效手机号与验证码".to_string());
+                self.sync_login_ui(cx);
+                self.ui.redraw(cx);
+            } else {
+                self.state.auth.error = None;
+                self.state.auth.sms_status = "已提交校验，等待后端会话确认".to_string();
+                self.sync_login_ui(cx);
+                self.show_toast(cx, "短信登录请求已准备（需完成系统验证）");
+            }
+        } else if self.tapped(cx, event, ids!(login_pwd_submit_btn)) {
+            let user = self.ui.text_input(cx, ids!(login_pwd_user_input)).text();
+            let pass = self.ui.text_input(cx, ids!(login_pwd_pass_input)).text();
+            self.state.auth.password = pass.clone();
+            if user.trim().is_empty() || pass.is_empty() {
+                self.state.auth.error = Some("请输入账号和密码".to_string());
+            } else {
+                self.state.auth.error = None;
+                self.state.auth.risk_prompt = true;
+                self.show_toast(cx, "如触发安全中心核验，请在系统验证页完成");
+            }
+            self.sync_login_ui(cx);
+            self.ui.redraw(cx);
         } else if self.tapped(cx, event, ids!(login_cookie_submit)) {
             let raw = self.ui.text_input(cx, ids!(login_cookie_input)).text();
             self.submit_cookie_import(cx, &raw);
@@ -1953,12 +2296,65 @@ impl App {
                         self.ui.redraw(cx);
                     }
                 }
+                UiIntent::SyncNavigation => self.sync_navigation(cx),
+                UiIntent::CloseOverlay => self.close_overlay(cx),
+                UiIntent::OpenMessages => self.open_messages(cx),
+                UiIntent::SelectMessageTab(tab) => {
+                    self.state.messages.select_tab(tab);
+                    self.sync_messages_ui(cx);
+                    self.ui.redraw(cx);
+                }
+                UiIntent::MarkMessagesRead => {
+                    self.state.messages.mark_all_read();
+                    self.state.dynamic.unread_messages = 0;
+                    self.sync_messages_ui(cx);
+                    self.sync_dynamic_ui(cx);
+                    self.sync_profile_ui(cx);
+                    self.show_toast(cx, "已全部标为已读");
+                }
+                UiIntent::OpenDmThread(talker, title) => {
+                    self.open_dm_thread(cx, talker, &title);
+                }
+                UiIntent::SendDmDraft => {
+                    self.send_dm_draft(cx);
+                }
+                UiIntent::OpenLiveRoom(room_id) => {
+                    self.open_live_room(cx, room_id);
+                }
+                UiIntent::OpenPlugins => {
+                    self.open_plugins(cx);
+                }
+                UiIntent::DynamicToggleLike(id) => {
+                    self.state.dynamic.toggle_like(&id);
+                    self.sync_dynamic_ui(cx);
+                    self.ui.redraw(cx);
+                }
+                UiIntent::DynamicTriple(id) => {
+                    self.state.dynamic.triple(&id);
+                    self.sync_dynamic_ui(cx);
+                    self.show_toast(cx, "已完成一键三连");
+                }
+                UiIntent::DynamicOpenVideo(card) => {
+                    self.open_player(cx, card);
+                }
+                UiIntent::PluginToggle(id) => {
+                    self.toggle_plugin_enabled(cx, &id);
+                }
+                UiIntent::PluginInspect(id) => {
+                    self.inspect_plugin_source(cx, &id);
+                }
+                UiIntent::PluginInstall(raw) => {
+                    self.install_plugin_from_input(cx, &raw);
+                }
+                UiIntent::PluginInstallSamples => {
+                    self.install_sample_plugins(cx);
+                }
             }
         }
     }
 
     pub fn on_back_pressed(&mut self, cx: &mut Cx) -> bool {
-        // 0. Highest-priority local intercept inside Video Player (L2 / Composer / Replies).
+        // 0. Highest-priority local intercept inside Video Player (L2 / Composer / Replies / Coin / Fav / Report).
         if self.state.overlay == OverlayPage::Player && self.state.player.sheet != PlayerSheet::None
         {
             self.state.player.sheet = PlayerSheet::None;
@@ -1966,15 +2362,35 @@ impl App {
             self.ui.redraw(cx);
             return true;
         }
-        // 1. Search / Login overlay
-        if matches!(self.state.overlay, OverlayPage::Search | OverlayPage::Login) {
-            self.close_overlay(cx);
+        // 0.5 Settings sub-page -> Settings Root.
+        if self.state.overlay == OverlayPage::Settings
+            && self.state.settings_page != SettingsPage::Root
+        {
+            self.state.settings_page = SettingsPage::Root;
+            self.sync_settings_ui(cx);
+            self.ui.redraw(cx);
             return true;
         }
-        // 2. Player / Settings 3D Turnstile
+        // 0.6 DM thread returns to Messages Center.
+        if self.state.overlay == OverlayPage::DmThread {
+            self.state.messages.close_thread();
+            self.state.overlay = OverlayPage::Messages;
+            self.sync_messages_ui(cx);
+            self.sync_navigation(cx);
+            self.set_turnstile_state(cx, ids!(messages_turnstile), None, true);
+            self.ui.redraw(cx);
+            return true;
+        }
+        // 1. Secondary overlays (Search / Login / Messages / Live / Plugins / Player / Settings).
         if matches!(
             self.state.overlay,
-            OverlayPage::Player | OverlayPage::Settings
+            OverlayPage::Search
+                | OverlayPage::Login
+                | OverlayPage::Messages
+                | OverlayPage::LiveRoom
+                | OverlayPage::Plugins
+                | OverlayPage::Player
+                | OverlayPage::Settings
         ) {
             self.close_overlay(cx);
             return true;
@@ -2290,6 +2706,20 @@ impl App {
                 }
             }
             OverlayPage::Player => {
+                // Option B: closing the player collapses playback into the flush-bottom live mini-video bar.
+                if self.state.settings_model.close_video_minimizes_to_bar {
+                    if let Some(card) = self.state.player.active_card.clone() {
+                        let dur = self.state.player.duration_ms.max(1) as f32;
+                        let progress = (self.state.player.playhead_ms as f32 / dur).clamp(0.0, 1.0);
+                        self.state
+                            .mini_bar
+                            .collapse(&card, progress, !self.state.player.playing);
+                        self.sync_mini_bar_ui(cx);
+                        if !self.state.mini_bar.paused {
+                            self.anim_next_frame = cx.new_next_frame();
+                        }
+                    }
+                }
                 self.state.player.sheet = PlayerSheet::None;
                 self.state.player.hud_kind = PlayerHudKind::None;
                 self.state.player.hold_2x = false;
@@ -2297,6 +2727,50 @@ impl App {
                 if let Some(mut ts) = self
                     .ui
                     .widget(cx, ids!(player_turnstile))
+                    .borrow_mut::<TurnstileView>()
+                {
+                    ts.set_reduce_motion(reduce);
+                    ts.start_exit(cx);
+                }
+            }
+            OverlayPage::Messages => {
+                self.set_root_receded(cx, false);
+                if let Some(mut ts) = self
+                    .ui
+                    .widget(cx, ids!(messages_turnstile))
+                    .borrow_mut::<TurnstileView>()
+                {
+                    ts.set_reduce_motion(reduce);
+                    ts.start_exit(cx);
+                }
+            }
+            OverlayPage::DmThread => {
+                self.set_root_receded(cx, false);
+                if let Some(mut ts) = self
+                    .ui
+                    .widget(cx, ids!(dm_turnstile))
+                    .borrow_mut::<TurnstileView>()
+                {
+                    ts.set_reduce_motion(reduce);
+                    ts.start_exit(cx);
+                }
+            }
+            OverlayPage::LiveRoom => {
+                self.set_root_receded(cx, false);
+                if let Some(mut ts) = self
+                    .ui
+                    .widget(cx, ids!(live_turnstile))
+                    .borrow_mut::<TurnstileView>()
+                {
+                    ts.set_reduce_motion(reduce);
+                    ts.start_exit(cx);
+                }
+            }
+            OverlayPage::Plugins => {
+                self.set_root_receded(cx, false);
+                if let Some(mut ts) = self
+                    .ui
+                    .widget(cx, ids!(plugins_turnstile))
                     .borrow_mut::<TurnstileView>()
                 {
                     ts.set_reduce_motion(reduce);
@@ -2339,6 +2813,10 @@ impl App {
             ids!(player_safe_top),
             ids!(search_overlay_safe_top),
             ids!(login_safe_top),
+            ids!(messages_safe_top),
+            ids!(dm_safe_top),
+            ids!(live_safe_top),
+            ids!(plugins_safe_top),
         ] {
             let mut v = self.ui.view(cx, id);
             script_apply_eval!(cx, v, { height: #(top) });
@@ -2350,8 +2828,15 @@ impl App {
             ids!(player_safe_bottom),
             ids!(l2_safe_bottom),
             ids!(dm_composer_safe_bottom),
+            ids!(coin_safe_bottom),
+            ids!(fav_safe_bottom),
+            ids!(report_safe_bottom),
             ids!(search_overlay_safe_bottom),
             ids!(login_safe_bottom),
+            ids!(messages_safe_bottom),
+            ids!(dm_safe_bottom),
+            ids!(live_safe_bottom),
+            ids!(plugins_safe_bottom),
         ] {
             let mut v = self.ui.view(cx, id);
             script_apply_eval!(cx, v, { height: #(self.state.safe_bottom) });
@@ -2412,12 +2897,22 @@ impl App {
     }
 
     fn sync_search_dock_visibility(&mut self, cx: &mut Cx) {
-        let show = self.state.active_pivot == RootPivot::Discover
+        let on_discover = self.state.active_pivot == RootPivot::Discover;
+        let show_search =
+            on_discover && self.state.overlay == OverlayPage::None && !self.state.search_dock_tucked;
+        let show_mini = self.state.mini_bar.visible
             && self.state.overlay == OverlayPage::None
-            && !self.state.search_dock_tucked;
+            && self.state.active_pivot != RootPivot::Story;
+        let show_dock = (show_search || show_mini) && self.state.overlay == OverlayPage::None;
+        self.ui
+            .view(cx, ids!(search_dock_inner))
+            .set_visible(cx, show_search);
+        self.ui
+            .view(cx, ids!(mini_video_bar_wrap))
+            .set_visible(cx, show_mini);
         self.ui
             .view(cx, ids!(search_dock_align))
-            .set_visible(cx, show);
+            .set_visible(cx, show_dock);
     }
 
     fn sync_navigation(&mut self, cx: &mut Cx) {
@@ -2484,6 +2979,36 @@ impl App {
         self.ui
             .view(cx, ids!(login_overlay))
             .set_visible(cx, self.state.overlay == OverlayPage::Login);
+        if self.state.overlay != OverlayPage::Settings {
+            self.ui
+                .widget(cx, ids!(settings_turnstile))
+                .set_visible(cx, false);
+        }
+        if self.state.overlay != OverlayPage::Player {
+            self.ui
+                .widget(cx, ids!(player_turnstile))
+                .set_visible(cx, false);
+        }
+        if self.state.overlay != OverlayPage::Messages {
+            self.ui
+                .widget(cx, ids!(messages_turnstile))
+                .set_visible(cx, false);
+        }
+        if self.state.overlay != OverlayPage::DmThread {
+            self.ui
+                .widget(cx, ids!(dm_turnstile))
+                .set_visible(cx, false);
+        }
+        if self.state.overlay != OverlayPage::LiveRoom {
+            self.ui
+                .widget(cx, ids!(live_turnstile))
+                .set_visible(cx, false);
+        }
+        if self.state.overlay != OverlayPage::Plugins {
+            self.ui
+                .widget(cx, ids!(plugins_turnstile))
+                .set_visible(cx, false);
+        }
 
         self.sync_search_dock_visibility(cx);
     }
@@ -2558,14 +3083,72 @@ impl App {
             self.ui.view(cx, bar_id).set_visible(cx, is_on);
         }
         self.ui
-            .label(cx, ids!(library_empty_title))
-            .set_text(cx, active.empty_heading());
+            .view(cx, ids!(lib_history))
+            .set_visible(cx, active == LibrarySegment::History);
         self.ui
-            .label(cx, ids!(library_empty_hint))
-            .set_text(cx, active.empty_hint());
+            .view(cx, ids!(lib_bangumi))
+            .set_visible(cx, active == LibrarySegment::Bangumi);
+        self.ui
+            .view(cx, ids!(lib_favorites))
+            .set_visible(cx, active == LibrarySegment::Favorites);
+        self.ui
+            .view(cx, ids!(lib_offline))
+            .set_visible(cx, active == LibrarySegment::Offline);
+        self.sync_library_ui(cx);
     }
 
     fn sync_settings_ui(&mut self, cx: &mut Cx) {
+        let page = self.state.settings_page;
+        self.ui
+            .view(cx, ids!(settings_root))
+            .set_visible(cx, page == SettingsPage::Root);
+        self.ui
+            .view(cx, ids!(settings_category_detail))
+            .set_visible(cx, page == SettingsPage::Category);
+        self.ui
+            .view(cx, ids!(settings_developer))
+            .set_visible(cx, page == SettingsPage::Developer);
+
+        let descriptors = SettingsStore::category_descriptors();
+        let row_title_ids = [
+            ids!(set_row_0_title),
+            ids!(set_row_1_title),
+            ids!(set_row_2_title),
+            ids!(set_row_3_title),
+            ids!(set_row_4_title),
+            ids!(set_row_5_title),
+            ids!(set_row_6_title),
+            ids!(set_row_7_title),
+        ];
+        let row_sub_ids = [
+            ids!(set_row_0_sub),
+            ids!(set_row_1_sub),
+            ids!(set_row_2_sub),
+            ids!(set_row_3_sub),
+            ids!(set_row_4_sub),
+            ids!(set_row_5_sub),
+            ids!(set_row_6_sub),
+            ids!(set_row_7_sub),
+        ];
+        for (i, meta) in descriptors.iter().enumerate() {
+            if let Some(tid) = row_title_ids.get(i) {
+                self.ui.label(cx, *tid).set_text(cx, meta.title);
+            }
+            if let Some(sid) = row_sub_ids.get(i) {
+                self.ui
+                    .label(cx, *sid)
+                    .set_text(cx, &truncate_display_width(meta.subtitle, 46));
+            }
+        }
+        if let Some(meta) = descriptors
+            .iter()
+            .find(|m| m.category == self.state.settings_category)
+        {
+            self.ui
+                .label(cx, ids!(set_cat_detail_title))
+                .set_text(cx, meta.title);
+        }
+
         let t_turn = self.ui.view(cx, ids!(toggle_turnstile));
         set_wp_toggle_visual(cx, t_turn, self.state.settings.turnstile_3d);
         let t_hide = self.ui.view(cx, ids!(toggle_search_hide));
@@ -2574,9 +3157,14 @@ impl App {
         set_wp_toggle_visual(cx, t_land, self.state.settings.landscape_top_social);
         let t_back = self.ui.view(cx, ids!(toggle_double_back));
         set_wp_toggle_visual(cx, t_back, self.state.settings.double_back_exit);
+        self.sync_developer_ui(cx);
     }
 
     fn sync_profile_ui(&mut self, cx: &mut Cx) {
+        let unread = self.state.messages.total_unread() + self.state.dynamic.unread_messages;
+        self.ui
+            .label(cx, ids!(profile_messages_unread))
+            .set_text(cx, &unread.to_string());
         if let Some(name) = &self.state.auth.logged_in_name {
             self.ui.label(cx, ids!(profile_name)).set_text(cx, name);
             let sub = match self.state.auth.logged_in_mid {
@@ -3099,10 +3687,22 @@ impl App {
         self.ui
             .view(cx, ids!(player_nested_replies))
             .set_visible(cx, sheet == PlayerSheet::Replies);
+        self.ui
+            .view(cx, ids!(player_coin_sheet))
+            .set_visible(cx, sheet == PlayerSheet::Coin);
+        self.ui
+            .view(cx, ids!(player_fav_sheet))
+            .set_visible(cx, sheet == PlayerSheet::Fav);
+        self.ui
+            .view(cx, ids!(player_report_sheet))
+            .set_visible(cx, sheet == PlayerSheet::Report);
         match sheet {
             PlayerSheet::L2 => self.sync_player_l2_ui(cx),
             PlayerSheet::Composer => self.sync_dm_composer_ui(cx),
             PlayerSheet::Replies => self.sync_nested_replies_ui(cx),
+            PlayerSheet::Coin => self.sync_coin_sheet_ui(cx),
+            PlayerSheet::Fav => self.sync_fav_sheet_ui(cx),
+            PlayerSheet::Report => self.sync_report_sheet_ui(cx),
             PlayerSheet::None => {}
         }
     }
@@ -3388,6 +3988,92 @@ impl App {
     }
 
     fn sync_login_ui(&mut self, cx: &mut Cx) {
+        let method = self.state.auth.login_method;
+        self.ui
+            .view(cx, ids!(login_pane_qr))
+            .set_visible(cx, method == LoginMethod::QrScan);
+        self.ui
+            .view(cx, ids!(login_pane_sms))
+            .set_visible(cx, method == LoginMethod::Sms);
+        self.ui
+            .view(cx, ids!(login_pane_pwd))
+            .set_visible(cx, method == LoginMethod::Password);
+
+        for (m, lbl_id, bar_id) in [
+            (
+                LoginMethod::QrScan,
+                ids!(login_tab_qr_label),
+                ids!(login_tab_qr_bar),
+            ),
+            (
+                LoginMethod::Sms,
+                ids!(login_tab_sms_label),
+                ids!(login_tab_sms_bar),
+            ),
+            (
+                LoginMethod::Password,
+                ids!(login_tab_pwd_label),
+                ids!(login_tab_pwd_bar),
+            ),
+        ] {
+            let is_on = m == method;
+            let col = if is_on {
+                palette::TEXT_PURE
+            } else {
+                palette::TEXT_SUBTLE
+            };
+            let mut lbl = self.ui.label(cx, lbl_id);
+            script_apply_eval!(cx, lbl, { draw_text +: { color: #(col) } });
+            self.ui.view(cx, bar_id).set_visible(cx, is_on);
+        }
+
+        let qr_mode = self.state.auth.qr_scan_mode;
+        for (qm, lbl_id) in [
+            (QrScanMode::AndroidHd, ids!(login_qr_mode_hd_label)),
+            (QrScanMode::WebScan, ids!(login_qr_mode_web_label)),
+            (
+                QrScanMode::AuthorizeOtherDevice,
+                ids!(login_qr_mode_scan_label),
+            ),
+            (
+                QrScanMode::DeviceMigration,
+                ids!(login_qr_mode_transfer_label),
+            ),
+        ] {
+            let col = if qm == qr_mode {
+                palette::CYAN
+            } else {
+                palette::TEXT_SUBTLE
+            };
+            let mut lbl = self.ui.label(cx, lbl_id);
+            script_apply_eval!(cx, lbl, { draw_text +: { color: #(col) } });
+        }
+        let qr_hint = match qr_mode {
+            QrScanMode::AndroidHd => "默认使用 Android HD 扫码凭据以解锁 4K 与 HDR 画质，会话仅在本机内存隔离",
+            QrScanMode::WebScan => "请求官方 Web 扫码凭据并在本机内存中隔离会话，不会写入明文文件",
+            QrScanMode::AuthorizeOtherDevice => "扫描其他设备二维码完成授权登录，无需暴露密码明文",
+            QrScanMode::DeviceMigration => "生成加密迁移二维码，仅用于同账号跨设备安全迁移会话",
+        };
+        self.ui
+            .label(cx, ids!(login_qr_hint))
+            .set_text(cx, qr_hint);
+
+        let show_draft = self.state.auth.guest_draft_preserved
+            && (self.state.player.pending_dm_after_login
+                || !self.state.player.danmaku_draft.is_empty()
+                || self.state.preview_page == PreviewPage::Login);
+        self.ui
+            .view(cx, ids!(login_draft_banner))
+            .set_visible(cx, show_draft);
+        if show_draft {
+            let txt = if self.state.player.pending_dm_after_login {
+                "12A 游客草稿已保留：登录后将自动恢复已编辑弹幕"
+            } else {
+                "已启用 12A 游客草稿保护，点赞评论弹幕草稿不会因登录跳转丢失"
+            };
+            self.ui.label(cx, ids!(login_draft_label)).set_text(cx, txt);
+        }
+
         let show_dm_note = self.state.player.pending_dm_after_login;
         self.ui
             .view(cx, ids!(login_intent_note_wrap))
@@ -3410,14 +4096,1849 @@ impl App {
         self.ui
             .label(cx, ids!(login_qr_url))
             .set_text(cx, url_text);
-        let err_text = self
-            .state
-            .auth
-            .error
-            .as_deref()
-            .unwrap_or("");
+        if !self.state.auth.sms_status.is_empty() {
+            self.ui
+                .label(cx, ids!(login_sms_status))
+                .set_text(cx, &self.state.auth.sms_status);
+        }
+        let err_text = self.state.auth.error.as_deref().unwrap_or("");
         self.ui
             .label(cx, ids!(login_error_label))
             .set_text(cx, err_text);
+        if self.state.auth.risk_prompt {
+            self.ui
+                .label(cx, ids!(login_safecenter_notice))
+                .set_text(cx, "已触发安全中心核验：请使用系统可见验证页完成二次确认");
+        }
+    }
+
+    // ==================== SLICE 4 / 5 / 6 HELPERS ====================
+
+    fn monotonic_ms(&self) -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0)
+    }
+
+    fn seed_procedural_textures(&mut self, cx: &mut Cx) {
+        for i in 0..SEED_VIDEO_COUNT {
+            let tex = build_seed_texture(cx, 192, 108, i);
+            self.state.insert_cover(
+                seed_video_key(i),
+                CachedCoverTextures {
+                    main: tex,
+                    blur: None,
+                    is_portrait: false,
+                },
+            );
+        }
+        for i in 0..SEED_POSTER_COUNT {
+            let tex = build_seed_texture(cx, 120, 168, i + 2);
+            self.state.insert_cover(
+                seed_poster_key(i),
+                CachedCoverTextures {
+                    main: tex,
+                    blur: None,
+                    is_portrait: true,
+                },
+            );
+        }
+    }
+
+    fn set_image_from_cover_key(&self, cx: &mut Cx, img_id: &[LiveId], key: &str) {
+        if let Some(cached) = self.state.covers.get(key) {
+            let img_ref = self.ui.image(cx, img_id);
+            img_ref.set_visible(cx, true);
+            if let Some(mut img) = img_ref.borrow_mut() {
+                img.set_texture(Some(cached.main.clone()), 0);
+            }
+        }
+    }
+
+    fn init_slice_seed_state(&mut self) {
+        if self.state.messages.reply_items.is_empty() {
+            self.state.messages.reply_items = fallback_message_feed(MessageFeedKind::Reply);
+        }
+        if self.state.messages.like_items.is_empty() {
+            self.state.messages.like_items = fallback_message_feed(MessageFeedKind::Like);
+        }
+        if self.state.messages.at_items.is_empty() {
+            self.state.messages.at_items = fallback_message_feed(MessageFeedKind::At);
+        }
+        if self.state.messages.dm_sessions.is_empty() {
+            self.state.messages.dm_sessions = fallback_dm_sessions();
+        }
+        if self.state.messages.dm_messages.is_empty() {
+            self.state.messages.dm_messages = fallback_dm_messages(11);
+        }
+        self.state.messages.unread.reply = 2;
+        self.state.messages.unread.like = 1;
+        if self.state.live.room.is_none() {
+            self.state.live.room = Some(fallback_live_room(2048));
+            self.state.live.popularity = 12_480;
+            self.state.live.ws_frame_count = 42;
+            self.state.live.danmaku = vec![
+                "这波排版很稳".to_string(),
+                "纯黑 OLED 质感拉满".to_string(),
+                "Brotli 解压真快".to_string(),
+                "听直播模式已就绪".to_string(),
+            ];
+        }
+        self.player_fav_checks = [true, false, false];
+    }
+
+    fn init_plugin_manager(&mut self) {
+        let dir = std::env::temp_dir().join("lan-plugins");
+        if let Ok(mut mgr) = PluginManager::open(&dir) {
+            if mgr.list_installed().map(|v| v.is_empty()).unwrap_or(true) {
+                let _ = mgr.install_builtin_samples();
+            }
+            self.plugin_manager = Some(mgr);
+            self.refresh_plugins_from_manager();
+        }
+    }
+
+    fn refresh_plugins_from_manager(&mut self) {
+        let Some(mgr) = &self.plugin_manager else {
+            return;
+        };
+        if let Ok(list) = mgr.list_installed() {
+            self.state.plugins.samples_installed = !list.is_empty();
+            self.state.plugins.items = list
+                .into_iter()
+                .map(|p| PluginViewItem {
+                    id: p.manifest.id,
+                    name: p.manifest.name,
+                    version: p.manifest.version,
+                    description: p.manifest.description,
+                    author: p.manifest.author,
+                    enabled: p.enabled,
+                    trust_label: p.trust.label_cn().to_string(),
+                    slot: p
+                        .manifest
+                        .slots
+                        .first()
+                        .map(|s| s.id().to_string())
+                        .unwrap_or_else(|| "feed.pipe".to_string()),
+                    permission_count: p.manifest.permissions.len(),
+                    source_kind: match p.source_kind {
+                        SourceKind::Json => "json",
+                        SourceKind::Js => "js",
+                    },
+                })
+                .collect();
+        }
+    }
+
+    fn apply_login_qr_preview(&mut self, cx: &mut Cx) {
+        let url = match self.state.auth.qr_scan_mode {
+            QrScanMode::AndroidHd => "https://passport.bilibili.com/h5-app/passport/login/scan?navhide=1&client=android_hd&unlock=4k_hdr&qrcode_key=lan_hd_preview_2027",
+            QrScanMode::WebScan => "https://passport.bilibili.com/h5-app/passport/login/scan?navhide=1&qrcode_key=lan_web_preview_2027",
+            QrScanMode::AuthorizeOtherDevice => "https://passport.bilibili.com/h5-app/passport/login/scan?navhide=1&mode=authorize&qrcode_key=lan_auth_preview_2027",
+            QrScanMode::DeviceMigration => "https://passport.bilibili.com/h5-app/passport/login/scan?navhide=1&mode=migrate_e2e&qrcode_key=lan_mig_preview_2027",
+        };
+        if let Some(mut qr) = self
+            .ui
+            .widget(cx, ids!(login_qr_view))
+            .borrow_mut::<QrCodeView>()
+        {
+            if qr.set_qr_url(cx, url).is_ok() {
+                self.ui.view(cx, ids!(login_qr_wrap)).set_visible(cx, true);
+            }
+        }
+        self.state.auth.qr_status_text = format!(
+            "{} 已生成，请使用哔哩哔哩手机端扫码",
+            self.state.auth.qr_scan_mode.label()
+        );
+    }
+
+    fn apply_cold_launch_stagger(&mut self, cx: &mut Cx, norm_t: f32) {
+        let total_s = 0.70 + LAUNCH_STAGGER_STEP_S * 4.0;
+        let elapsed = f64::from(norm_t.clamp(0.0, 1.0)) * total_s;
+        let bands: [(&[LiveId], usize, f64); 4] = [
+            (ids!(pivot_header), 0, 26.0),
+            (ids!(subchannel_bar), 1, 36.0),
+            (ids!(content_stack), 2, 48.0),
+            (ids!(search_dock_align), 3, 28.0),
+        ];
+        for (id, step, start_dx) in bands {
+            let local = ((elapsed - step as f64 * LAUNCH_STAGGER_STEP_S) / 0.70).clamp(0.0, 1.0);
+            let ease = 1.0 - (1.0 - local).powi(2);
+            let dx = start_dx * (1.0 - ease);
+            let rx = -dx;
+            let mut v = self.ui.view(cx, id);
+            script_apply_eval!(cx, v, {
+                use mod.prelude.widgets.*
+                margin: Inset { left: #(dx) right: #(rx) top: 0 bottom: 0 }
+            });
+        }
+    }
+
+    fn update_mini_motion_and_progress(&mut self, cx: &mut Cx, playing: bool) {
+        let track_w = self.state.viewport_width.max(240.0);
+        let fill_w = (track_w * f64::from(self.state.mini_bar.progress.clamp(0.0, 1.0))).max(4.0);
+        let mut fill = self.ui.view(cx, ids!(mini_progress_fill));
+        script_apply_eval!(cx, fill, { width: #(fill_w) });
+        if let Some(mut motion) = self
+            .ui
+            .widget(cx, ids!(mini_motion))
+            .borrow_mut::<MiniMotionWidget>()
+        {
+            motion.set_motion(cx, playing, self.mini_bar_clock);
+        }
+    }
+
+    fn sync_mini_bar_ui(&mut self, cx: &mut Cx) {
+        if self.state.mini_bar.visible {
+            let title = truncate_display_width(&strip_middle_dots(&self.state.mini_bar.title), 28);
+            self.ui.label(cx, ids!(mini_title_label)).set_text(cx, &title);
+            self.ui
+                .label(cx, ids!(mini_up_label))
+                .set_text(cx, &self.state.mini_bar.up_name);
+            let status = if self.state.mini_bar.paused {
+                "已暂停 点击继续"
+            } else {
+                "正在播放 点击展开"
+            };
+            self.ui
+                .label(cx, ids!(mini_status_label))
+                .set_text(cx, status);
+            self.ui
+                .view(cx, ids!(mini_icon_play))
+                .set_visible(cx, self.state.mini_bar.paused);
+            self.ui
+                .view(cx, ids!(mini_icon_pause))
+                .set_visible(cx, !self.state.mini_bar.paused);
+            let cover_key = if self.state.covers.contains_key(&self.state.mini_bar.cover_url) {
+                self.state.mini_bar.cover_url.clone()
+            } else {
+                seed_video_key(0)
+            };
+            self.set_image_from_cover_key(cx, ids!(mini_cover), &cover_key);
+            let animate = !self.state.mini_bar.paused
+                && self.state.settings_model.mini_bar_live_video_preview;
+            self.update_mini_motion_and_progress(cx, animate);
+        }
+        self.sync_search_dock_visibility(cx);
+    }
+
+    fn sync_soft_suspend_ui(&mut self, cx: &mut Cx) {
+        self.ui
+            .view(cx, ids!(soft_suspend_banner))
+            .set_visible(cx, self.state.soft_suspend.visible);
+        if self.state.soft_suspend.visible {
+            let secs = self.state.soft_suspend.remaining_ms as f32 / 1000.0;
+            let text = format!("蓝牙已断开 {secs:.1} 秒后暂停");
+            self.ui
+                .label(cx, ids!(soft_suspend_label))
+                .set_text(cx, &text);
+        }
+    }
+
+    fn handle_settings_hits(&mut self, cx: &mut Cx, event: &Event) {
+        if self.tapped(cx, event, ids!(settings_back_btn)) {
+            if self.state.settings_page != SettingsPage::Root {
+                self.state.settings_page = SettingsPage::Root;
+                self.sync_settings_ui(cx);
+                self.ui.redraw(cx);
+            } else {
+                self.close_overlay(cx);
+            }
+            return;
+        }
+        if self.state.settings_page == SettingsPage::Root {
+            let row_ids = [
+                ids!(set_row_0),
+                ids!(set_row_1),
+                ids!(set_row_2),
+                ids!(set_row_3),
+                ids!(set_row_4),
+                ids!(set_row_5),
+                ids!(set_row_6),
+                ids!(set_row_7),
+            ];
+            let cats = SettingsCategory::ALL;
+            for (i, id) in row_ids.into_iter().enumerate() {
+                if self.tapped(cx, event, id) {
+                    let cat = cats[i];
+                    if cat == SettingsCategory::PluginCenter {
+                        self.open_plugins(cx);
+                    } else if cat == SettingsCategory::Developer {
+                        self.state.settings_page = SettingsPage::Developer;
+                        self.sync_settings_ui(cx);
+                        self.ui.redraw(cx);
+                    } else {
+                        self.state.settings_category = cat;
+                        self.state.settings_page = SettingsPage::Category;
+                        self.sync_settings_ui(cx);
+                        self.ui.redraw(cx);
+                    }
+                    return;
+                }
+            }
+            return;
+        }
+        if self.state.settings_page == SettingsPage::Developer {
+            if self.tapped(cx, event, ids!(dev_bridge_auto)) {
+                self.state.settings_model.native_bridge_mode = NativeBridgeMode::Auto;
+            } else if self.tapped(cx, event, ids!(dev_bridge_ndk)) {
+                self.state.settings_model.native_bridge_mode =
+                    NativeBridgeMode::AndroidNdkMediaCodec;
+            } else if self.tapped(cx, event, ids!(dev_bridge_ios)) {
+                self.state.settings_model.native_bridge_mode = NativeBridgeMode::IosAvPlayerMetal;
+            } else if self.tapped(cx, event, ids!(dev_codec_av1)) {
+                self.state.settings_model.codec_priority = CodecPriority::Av1First;
+            } else if self.tapped(cx, event, ids!(dev_codec_hevc)) {
+                self.state.settings_model.codec_priority = CodecPriority::HevcFirst;
+            } else if self.tapped(cx, event, ids!(dev_codec_avc)) {
+                self.state.settings_model.codec_priority = CodecPriority::AvcOnly;
+            } else if self.tapped(cx, event, ids!(dev_avsync_minus)) {
+                self.state.settings_model.av_sync_offset_ms =
+                    (self.state.settings_model.av_sync_offset_ms - 20).clamp(-500, 500);
+            } else if self.tapped(cx, event, ids!(dev_avsync_plus)) {
+                self.state.settings_model.av_sync_offset_ms =
+                    (self.state.settings_model.av_sync_offset_ms + 20).clamp(-500, 500);
+            } else if self.tapped(cx, event, ids!(dev_row_bt)) {
+                self.state.settings_model.bt_disconnect_soft_suspend =
+                    !self.state.settings_model.bt_disconnect_soft_suspend;
+                self.audio_queue
+                    .set_soft_suspend_enabled(self.state.settings_model.bt_disconnect_soft_suspend);
+            } else if self.tapped(cx, event, ids!(dev_save_btn)) {
+                let path = std::env::temp_dir().join("lan-settings.json");
+                let _ = SettingsStore::save(&path, &self.state.settings_model);
+                self.show_toast(cx, "开发者设置已保存");
+                return;
+            } else {
+                return;
+            }
+            self.sync_developer_ui(cx);
+            self.ui.redraw(cx);
+            return;
+        }
+        if self.tapped(cx, event, ids!(row_toggle_turnstile)) {
+            self.state.settings.turnstile_3d = !self.state.settings.turnstile_3d;
+            self.state.settings_model.turnstile_3d = self.state.settings.turnstile_3d;
+            let reduce = !self.state.settings.turnstile_3d;
+            for id in [
+                ids!(settings_turnstile),
+                ids!(player_turnstile),
+                ids!(messages_turnstile),
+                ids!(dm_turnstile),
+                ids!(live_turnstile),
+                ids!(plugins_turnstile),
+            ] {
+                if let Some(mut ts) = self.ui.widget(cx, id).borrow_mut::<TurnstileView>() {
+                    ts.set_reduce_motion(reduce);
+                }
+            }
+            self.sync_settings_ui(cx);
+            self.ui.redraw(cx);
+        } else if self.tapped(cx, event, ids!(row_toggle_search_hide)) {
+            self.state.settings.search_auto_hide = !self.state.settings.search_auto_hide;
+            self.state.settings_model.discover_auto_hide_search =
+                self.state.settings.search_auto_hide;
+            if !self.state.settings.search_auto_hide {
+                self.state.search_dock_tucked = false;
+                self.sync_search_dock_visibility(cx);
+            }
+            self.sync_settings_ui(cx);
+            self.ui.redraw(cx);
+        } else if self.tapped(cx, event, ids!(row_toggle_landscape)) {
+            self.state.settings.landscape_top_social = !self.state.settings.landscape_top_social;
+            self.state.settings_model.landscape_top_bar_social =
+                self.state.settings.landscape_top_social;
+            self.sync_settings_ui(cx);
+            self.ui.redraw(cx);
+        } else if self.tapped(cx, event, ids!(row_toggle_double_back)) {
+            self.state.settings.double_back_exit = !self.state.settings.double_back_exit;
+            self.sync_settings_ui(cx);
+            self.ui.redraw(cx);
+        }
+    }
+
+    fn sync_developer_ui(&mut self, cx: &mut Cx) {
+        let mode = self.state.settings_model.native_bridge_mode;
+        for (m, lbl_id, bar_id) in [
+            (
+                NativeBridgeMode::Auto,
+                ids!(dev_bridge_auto_label),
+                ids!(dev_bridge_auto_bar),
+            ),
+            (
+                NativeBridgeMode::AndroidNdkMediaCodec,
+                ids!(dev_bridge_ndk_label),
+                ids!(dev_bridge_ndk_bar),
+            ),
+            (
+                NativeBridgeMode::IosAvPlayerMetal,
+                ids!(dev_bridge_ios_label),
+                ids!(dev_bridge_ios_bar),
+            ),
+        ] {
+            let on = m == mode;
+            let col = if on {
+                palette::CYAN
+            } else {
+                palette::TEXT_SECONDARY
+            };
+            let mut lbl = self.ui.label(cx, lbl_id);
+            script_apply_eval!(cx, lbl, { draw_text +: { color: #(col) } });
+            self.ui.view(cx, bar_id).set_visible(cx, on);
+        }
+
+        let codec = self.state.settings_model.codec_priority;
+        for (c, lbl_id, bar_id) in [
+            (
+                CodecPriority::Av1First,
+                ids!(dev_codec_av1_label),
+                ids!(dev_codec_av1_bar),
+            ),
+            (
+                CodecPriority::HevcFirst,
+                ids!(dev_codec_hevc_label),
+                ids!(dev_codec_hevc_bar),
+            ),
+            (
+                CodecPriority::AvcOnly,
+                ids!(dev_codec_avc_label),
+                ids!(dev_codec_avc_bar),
+            ),
+        ] {
+            let on = c == codec;
+            let col = if on {
+                palette::CYAN
+            } else {
+                palette::TEXT_SECONDARY
+            };
+            let mut lbl = self.ui.label(cx, lbl_id);
+            script_apply_eval!(cx, lbl, { draw_text +: { color: #(col) } });
+            self.ui.view(cx, bar_id).set_visible(cx, on);
+        }
+
+        self.ui.label(cx, ids!(dev_avsync_label)).set_text(
+            cx,
+            &format!("{} ms", self.state.settings_model.av_sync_offset_ms),
+        );
+        let t_bt = self.ui.view(cx, ids!(dev_toggle_bt));
+        set_wp_toggle_visual(
+            cx,
+            t_bt,
+            self.state.settings_model.bt_disconnect_soft_suspend,
+        );
+        self.ui
+            .label(cx, ids!(dev_zig_status))
+            .set_text(cx, &self.state.zig_status_text);
+        let acct_diag = if let Some(mid) = self.state.auth.logged_in_mid {
+            format!("主账号 UID {mid}  取流会话独立隔离")
+        } else {
+            "游客态  主账号与独立取流通道已隔离".to_string()
+        };
+        self.ui
+            .label(cx, ids!(dev_account_diag))
+            .set_text(cx, &acct_diag);
+        self.ui
+            .label(cx, ids!(dev_sha256_label))
+            .set_text(cx, "SHA-256 隔离");
+    }
+
+    fn handle_dynamic_hits(&mut self, cx: &mut Cx, event: &Event) {
+        if self.tapped(cx, event, ids!(dyn_filter_all)) {
+            self.state.dynamic.set_filter(DynamicFeedFilter::All);
+            self.sync_dynamic_ui(cx);
+            self.ui.redraw(cx);
+            return;
+        } else if self.tapped(cx, event, ids!(dyn_filter_video)) {
+            self.state.dynamic.set_filter(DynamicFeedFilter::Video);
+            self.sync_dynamic_ui(cx);
+            self.ui.redraw(cx);
+            return;
+        } else if self.tapped(cx, event, ids!(dyn_filter_article)) {
+            self.state.dynamic.set_filter(DynamicFeedFilter::Article);
+            self.sync_dynamic_ui(cx);
+            self.ui.redraw(cx);
+            return;
+        } else if self.tapped(cx, event, ids!(dyn_message_btn)) {
+            self.open_messages(cx);
+            return;
+        }
+
+        let portal_ids = [
+            ids!(dyn_portal_0),
+            ids!(dyn_portal_1),
+            ids!(dyn_portal_2),
+            ids!(dyn_portal_3),
+            ids!(dyn_portal_4),
+        ];
+        for (i, id) in portal_ids.into_iter().enumerate() {
+            if self.tapped(cx, event, id) {
+                if let Some(up) = self.state.dynamic.portal.get(i).cloned() {
+                    if let Some(room_id) = up.room_id {
+                        self.open_live_room(cx, room_id);
+                    } else {
+                        self.show_toast(cx, &format!("已筛选 {} 的动态", up.uname));
+                    }
+                }
+                return;
+            }
+        }
+
+        let visible = self.state.dynamic.visible_indices();
+        let like_ids = [
+            ids!(dyn_post_0_like_btn),
+            ids!(dyn_post_1_like_btn),
+            ids!(dyn_post_2_like_btn),
+            ids!(dyn_post_3_like_btn),
+        ];
+        let comment_ids = [
+            ids!(dyn_post_0_comment_btn),
+            ids!(dyn_post_1_comment_btn),
+            ids!(dyn_post_2_comment_btn),
+            ids!(dyn_post_3_comment_btn),
+        ];
+        let forward_ids = [
+            ids!(dyn_post_0_forward_btn),
+            ids!(dyn_post_1_forward_btn),
+            ids!(dyn_post_2_forward_btn),
+            ids!(dyn_post_3_forward_btn),
+        ];
+        let post_ids = [
+            ids!(dyn_post_0),
+            ids!(dyn_post_1),
+            ids!(dyn_post_2),
+            ids!(dyn_post_3),
+        ];
+        for slot in 0..4 {
+            let Some(&idx) = visible.get(slot) else {
+                continue;
+            };
+            let card = self.state.dynamic.cards[idx].clone();
+            if self.tapped(cx, event, like_ids[slot]) {
+                self.state.dynamic.toggle_like(&card.id_str);
+                self.sync_dynamic_ui(cx);
+                self.ui.redraw(cx);
+                return;
+            }
+            if self.tapped(cx, event, comment_ids[slot]) {
+                self.open_messages(cx);
+                return;
+            }
+            if self.tapped(cx, event, forward_ids[slot]) {
+                self.show_toast(cx, "已复制动态链接");
+                return;
+            }
+            if self.tapped(cx, event, post_ids[slot]) {
+                if let DynamicMedia::VideoArchive { bvid, title, .. } = &card.media {
+                    let mut feed_card = fallback_preview_card();
+                    feed_card.id = bvid.clone();
+                    feed_card.bvid = bvid.clone();
+                    feed_card.title = title.clone();
+                    feed_card.up_name = card.author.name.clone();
+                    feed_card.cover_url = seed_video_key(slot % SEED_VIDEO_COUNT);
+                    self.open_player(cx, feed_card);
+                }
+                return;
+            }
+        }
+    }
+
+    fn sync_dynamic_ui(&mut self, cx: &mut Cx) {
+        let filter = self.state.dynamic.filter;
+        for (f, lbl_id, bar_id) in [
+            (
+                DynamicFeedFilter::All,
+                ids!(dyn_filter_all_label),
+                ids!(dyn_filter_all_bar),
+            ),
+            (
+                DynamicFeedFilter::Video,
+                ids!(dyn_filter_video_label),
+                ids!(dyn_filter_video_bar),
+            ),
+            (
+                DynamicFeedFilter::Article,
+                ids!(dyn_filter_article_label),
+                ids!(dyn_filter_article_bar),
+            ),
+        ] {
+            let on = f == filter;
+            let col = if on {
+                palette::TEXT_PURE
+            } else {
+                palette::TEXT_SUBTLE
+            };
+            let mut lbl = self.ui.label(cx, lbl_id);
+            script_apply_eval!(cx, lbl, { draw_text +: { color: #(col) } });
+            self.ui.view(cx, bar_id).set_visible(cx, on);
+        }
+
+        let unread = self.state.dynamic.unread_messages + self.state.messages.total_unread();
+        self.ui.label(cx, ids!(dyn_message_badge)).set_text(
+            cx,
+            &if unread > 0 {
+                unread.to_string()
+            } else {
+                String::new()
+            },
+        );
+
+        let portal_lbls = [
+            ids!(dyn_portal_0_label),
+            ids!(dyn_portal_1_label),
+            ids!(dyn_portal_2_label),
+            ids!(dyn_portal_3_label),
+            ids!(dyn_portal_4_label),
+        ];
+        let portal_dots = [
+            ids!(dyn_portal_0_dot),
+            ids!(dyn_portal_1_dot),
+            ids!(dyn_portal_2_dot),
+            ids!(dyn_portal_3_dot),
+            ids!(dyn_portal_4_dot),
+        ];
+        let portal_lives = [
+            ids!(dyn_portal_0_live),
+            ids!(dyn_portal_1_live),
+            ids!(dyn_portal_2_live),
+            ids!(dyn_portal_3_live),
+            ids!(dyn_portal_4_live),
+        ];
+        for i in 0..5 {
+            if let Some(up) = self.state.dynamic.portal.get(i) {
+                let ch = up
+                    .uname
+                    .chars()
+                    .next()
+                    .map(|c| c.to_string())
+                    .unwrap_or_else(|| "U".to_string());
+                self.ui.label(cx, portal_lbls[i]).set_text(cx, &ch);
+                self.ui.view(cx, portal_dots[i]).set_visible(cx, up.has_update);
+                self.ui.view(cx, portal_lives[i]).set_visible(cx, up.is_live);
+            }
+        }
+
+        let visible = self.state.dynamic.visible_indices();
+        let rows = [
+            (
+                ids!(dyn_post_0),
+                ids!(dyn_post_0_avatar),
+                ids!(dyn_post_0_author),
+                ids!(dyn_post_0_time),
+                ids!(dyn_post_0_text),
+                ids!(dyn_post_0_cover_box),
+                ids!(dyn_post_0_cover_img),
+                ids!(dyn_post_0_like_count),
+                ids!(dyn_post_0_comment_count),
+                ids!(dyn_post_0_forward_count),
+            ),
+            (
+                ids!(dyn_post_1),
+                ids!(dyn_post_1_avatar),
+                ids!(dyn_post_1_author),
+                ids!(dyn_post_1_time),
+                ids!(dyn_post_1_text),
+                ids!(dyn_post_1_cover_box),
+                ids!(dyn_post_1_cover_img),
+                ids!(dyn_post_1_like_count),
+                ids!(dyn_post_1_comment_count),
+                ids!(dyn_post_1_forward_count),
+            ),
+            (
+                ids!(dyn_post_2),
+                ids!(dyn_post_2_avatar),
+                ids!(dyn_post_2_author),
+                ids!(dyn_post_2_time),
+                ids!(dyn_post_2_text),
+                ids!(dyn_post_2_cover_box),
+                ids!(dyn_post_2_cover_img),
+                ids!(dyn_post_2_like_count),
+                ids!(dyn_post_2_comment_count),
+                ids!(dyn_post_2_forward_count),
+            ),
+            (
+                ids!(dyn_post_3),
+                ids!(dyn_post_3_avatar),
+                ids!(dyn_post_3_author),
+                ids!(dyn_post_3_time),
+                ids!(dyn_post_3_text),
+                ids!(dyn_post_3_cover_box),
+                ids!(dyn_post_3_cover_img),
+                ids!(dyn_post_3_like_count),
+                ids!(dyn_post_3_comment_count),
+                ids!(dyn_post_3_forward_count),
+            ),
+        ];
+        for (slot, r) in rows.into_iter().enumerate() {
+            if let Some(&idx) = visible.get(slot) {
+                let card = &self.state.dynamic.cards[idx];
+                self.ui.view(cx, r.0).set_visible(cx, true);
+                let ch = card
+                    .author
+                    .name
+                    .chars()
+                    .next()
+                    .map(|c| c.to_string())
+                    .unwrap_or_else(|| "U".to_string());
+                self.ui.label(cx, r.1).set_text(cx, &ch);
+                self.ui
+                    .label(cx, r.2)
+                    .set_text(cx, &strip_middle_dots(&card.author.name));
+                self.ui.label(cx, r.3).set_text(
+                    cx,
+                    &format!("{}  {}", card.author.pub_time, card.author.pub_action),
+                );
+                self.ui
+                    .label(cx, r.4)
+                    .set_text(cx, &strip_middle_dots(&card.text));
+                let has_media = !matches!(card.media, DynamicMedia::None);
+                self.ui.view(cx, r.5).set_visible(cx, has_media);
+                if has_media {
+                    self.set_image_from_cover_key(cx, r.6, &seed_video_key(slot % SEED_VIDEO_COUNT));
+                }
+                let liked = self.state.dynamic.is_liked(&card.id_str);
+                let likes = card.stat.like + u64::from(liked);
+                self.ui
+                    .label(cx, r.7)
+                    .set_text(cx, &format_count_cn(likes));
+                let like_col = if liked {
+                    palette::CYAN
+                } else {
+                    palette::TEXT_SECONDARY
+                };
+                let mut l_lbl = self.ui.label(cx, r.7);
+                script_apply_eval!(cx, l_lbl, { draw_text +: { color: #(like_col) } });
+                self.ui
+                    .label(cx, r.8)
+                    .set_text(cx, &format_count_cn(card.stat.comment));
+                self.ui
+                    .label(cx, r.9)
+                    .set_text(cx, &format_count_cn(card.stat.forward));
+            } else {
+                self.ui.view(cx, r.0).set_visible(cx, false);
+            }
+        }
+    }
+
+    fn handle_library_hits(&mut self, cx: &mut Cx, event: &Event) {
+        if self.tapped(cx, event, ids!(seg_history)) {
+            self.switch_library_segment(cx, LibrarySegment::History);
+            return;
+        } else if self.tapped(cx, event, ids!(seg_bangumi)) {
+            self.switch_library_segment(cx, LibrarySegment::Bangumi);
+            return;
+        } else if self.tapped(cx, event, ids!(seg_favorites)) {
+            self.switch_library_segment(cx, LibrarySegment::Favorites);
+            return;
+        } else if self.tapped(cx, event, ids!(seg_offline)) {
+            self.switch_library_segment(cx, LibrarySegment::Offline);
+            return;
+        }
+
+        match self.state.library_segment {
+            LibrarySegment::History => {
+                let del_ids = [
+                    ids!(lib_history_0_delete_btn),
+                    ids!(lib_history_1_delete_btn),
+                    ids!(lib_history_2_delete_btn),
+                    ids!(lib_history_3_delete_btn),
+                ];
+                let row_ids = [
+                    ids!(lib_history_row_0),
+                    ids!(lib_history_row_1),
+                    ids!(lib_history_row_2),
+                    ids!(lib_history_row_3),
+                ];
+                for i in 0..4 {
+                    if self.tapped(cx, event, del_ids[i]) {
+                        if i < self.state.library.history.len() {
+                            self.state.library.history.remove(i);
+                            self.sync_library_ui(cx);
+                            self.ui.redraw(cx);
+                        }
+                        return;
+                    }
+                    if self.tapped(cx, event, row_ids[i]) {
+                        if let Some(entry) = self.state.library.history.get(i).cloned() {
+                            let mut card = fallback_preview_card();
+                            card.id = entry.bvid.clone();
+                            card.bvid = entry.bvid;
+                            card.title = entry.title;
+                            card.up_name = entry.author_name;
+                            card.duration_secs = entry.duration_secs;
+                            card.cover_url = seed_video_key(i % SEED_VIDEO_COUNT);
+                            self.open_player(cx, card);
+                        }
+                        return;
+                    }
+                }
+            }
+            LibrarySegment::Bangumi => {
+                if self.tapped(cx, event, ids!(lib_ogv_back_btn)) {
+                    self.state.library.ogv_detail = None;
+                    self.sync_library_ui(cx);
+                    self.ui.redraw(cx);
+                    return;
+                }
+                let poster_ids = [
+                    ids!(lib_bangumi_poster_0),
+                    ids!(lib_bangumi_poster_1),
+                    ids!(lib_bangumi_poster_2),
+                    ids!(lib_bangumi_poster_3),
+                ];
+                for (i, pid) in poster_ids.into_iter().enumerate() {
+                    if self.tapped(cx, event, pid) {
+                        if let Some(item) = self.state.library.bangumi.get(i) {
+                            let season = fallback_ogv_season(item.season_id);
+                            self.state.library.select_ogv_detail(season);
+                            self.sync_library_ui(cx);
+                            self.ui.redraw(cx);
+                        }
+                        return;
+                    }
+                }
+                for (i, eid) in [ids!(lib_ogv_ep_0), ids!(lib_ogv_ep_1), ids!(lib_ogv_ep_2)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    if self.tapped(cx, event, eid) {
+                        if let Some(ep) = self
+                            .state
+                            .library
+                            .ogv_detail
+                            .as_ref()
+                            .and_then(|d| d.episodes.get(i))
+                            .cloned()
+                        {
+                            let mut card = fallback_preview_card();
+                            card.id = ep.bvid.clone();
+                            card.bvid = ep.bvid;
+                            card.title = ep.long_title;
+                            card.cover_url = seed_poster_key(i % SEED_POSTER_COUNT);
+                            self.open_player(cx, card);
+                        }
+                        return;
+                    }
+                }
+            }
+            LibrarySegment::Favorites => {
+                for (i, tid) in [
+                    ids!(lib_fav_tab_0),
+                    ids!(lib_fav_tab_1),
+                    ids!(lib_fav_tab_2),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    if self.tapped(cx, event, tid) {
+                        self.state.library.toggle_fav_folder(i);
+                        self.sync_library_ui(cx);
+                        self.ui.redraw(cx);
+                        return;
+                    }
+                }
+                for (i, rid) in [
+                    ids!(lib_fav_0),
+                    ids!(lib_fav_1),
+                    ids!(lib_fav_2),
+                    ids!(lib_fav_3),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    if self.tapped(cx, event, rid) {
+                        if let Some(item) = self.state.library.favorites.get(i).cloned() {
+                            let mut card = fallback_preview_card();
+                            card.id = item.bvid.clone();
+                            card.bvid = item.bvid;
+                            card.title = item.title;
+                            card.up_name = item.upper_name;
+                            card.cover_url = seed_video_key((i + 1) % SEED_VIDEO_COUNT);
+                            self.open_player(cx, card);
+                        }
+                        return;
+                    }
+                }
+            }
+            LibrarySegment::Offline => {
+                let del_ids = [
+                    ids!(lib_offline_0_delete_btn),
+                    ids!(lib_offline_1_delete_btn),
+                    ids!(lib_offline_2_delete_btn),
+                ];
+                for (i, did) in del_ids.into_iter().enumerate() {
+                    if self.tapped(cx, event, did) {
+                        if let Some(entry) = self.state.library.offline.get(i).cloned() {
+                            self.state.library.delete_offline(&entry.bvid);
+                            self.sync_library_ui(cx);
+                            self.ui.redraw(cx);
+                        }
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    fn sync_library_ui(&mut self, cx: &mut Cx) {
+        let hist_rows = [
+            (
+                ids!(lib_history_row_0),
+                ids!(lib_history_0_cover),
+                ids!(lib_history_0_title),
+                ids!(lib_history_0_up),
+                ids!(lib_history_0_bar_fill),
+            ),
+            (
+                ids!(lib_history_row_1),
+                ids!(lib_history_1_cover),
+                ids!(lib_history_1_title),
+                ids!(lib_history_1_up),
+                ids!(lib_history_1_bar_fill),
+            ),
+            (
+                ids!(lib_history_row_2),
+                ids!(lib_history_2_cover),
+                ids!(lib_history_2_title),
+                ids!(lib_history_2_up),
+                ids!(lib_history_2_bar_fill),
+            ),
+            (
+                ids!(lib_history_row_3),
+                ids!(lib_history_3_cover),
+                ids!(lib_history_3_title),
+                ids!(lib_history_3_up),
+                ids!(lib_history_3_bar_fill),
+            ),
+        ];
+        for (i, r) in hist_rows.into_iter().enumerate() {
+            if let Some(e) = self.state.library.history.get(i) {
+                self.ui.view(cx, r.0).set_visible(cx, true);
+                self.set_image_from_cover_key(cx, r.1, &seed_video_key(i % SEED_VIDEO_COUNT));
+                self.ui
+                    .label(cx, r.2)
+                    .set_text(cx, &truncate_display_width(&strip_middle_dots(&e.title), 28));
+                let pct = if e.duration_secs > 0 {
+                    (e.progress_secs.max(0) as f32 / e.duration_secs as f32).clamp(0.05, 1.0)
+                } else {
+                    0.1
+                };
+                self.ui.label(cx, r.3).set_text(
+                    cx,
+                    &format!(
+                        "{}  观看到 {}",
+                        e.author_name,
+                        format_duration(e.progress_secs.max(0) as u64)
+                    ),
+                );
+                let fill_w = (160.0 * f64::from(pct)).max(8.0);
+                let mut fill = self.ui.view(cx, r.4);
+                script_apply_eval!(cx, fill, { width: #(fill_w) });
+            } else {
+                self.ui.view(cx, r.0).set_visible(cx, false);
+            }
+        }
+
+        let b_rows = [
+            (
+                ids!(lib_bangumi_poster_0),
+                ids!(lib_bangumi_0_cover),
+                ids!(lib_bangumi_title_0),
+                ids!(lib_bangumi_prog_0),
+            ),
+            (
+                ids!(lib_bangumi_poster_1),
+                ids!(lib_bangumi_1_cover),
+                ids!(lib_bangumi_title_1),
+                ids!(lib_bangumi_prog_1),
+            ),
+            (
+                ids!(lib_bangumi_poster_2),
+                ids!(lib_bangumi_2_cover),
+                ids!(lib_bangumi_title_2),
+                ids!(lib_bangumi_prog_2),
+            ),
+            (
+                ids!(lib_bangumi_poster_3),
+                ids!(lib_bangumi_3_cover),
+                ids!(lib_bangumi_title_3),
+                ids!(lib_bangumi_prog_3),
+            ),
+        ];
+        for (i, r) in b_rows.into_iter().enumerate() {
+            if let Some(b) = self.state.library.bangumi.get(i) {
+                self.ui.view(cx, r.0).set_visible(cx, true);
+                self.set_image_from_cover_key(cx, r.1, &seed_poster_key(i % SEED_POSTER_COUNT));
+                self.ui.label(cx, r.2).set_text(cx, &b.title);
+                self.ui.label(cx, r.3).set_text(cx, &b.progress);
+            } else {
+                self.ui.view(cx, r.0).set_visible(cx, false);
+            }
+        }
+        let has_ogv = self.state.library.ogv_detail.is_some();
+        self.ui
+            .view(cx, ids!(lib_ogv_detail))
+            .set_visible(cx, has_ogv);
+        if let Some(detail) = &self.state.library.ogv_detail {
+            self.ui
+                .label(cx, ids!(lib_ogv_title))
+                .set_text(cx, &detail.title);
+            self.ui
+                .label(cx, ids!(lib_ogv_evaluate))
+                .set_text(cx, &detail.evaluate);
+        }
+
+        let folder_names = ["默认收藏夹", "设计灵感", "技术回看"];
+        let active_folder = self.state.library.active_fav_folder.min(2);
+        for (i, (lbl_id, bar_id)) in [
+            (ids!(lib_fav_tab_0_label), ids!(lib_fav_bar_0)),
+            (ids!(lib_fav_tab_1_label), ids!(lib_fav_bar_1)),
+            (ids!(lib_fav_tab_2_label), ids!(lib_fav_bar_2)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let on = i == active_folder;
+            let col = if on {
+                palette::TEXT_PURE
+            } else {
+                palette::TEXT_SUBTLE
+            };
+            let mut lbl = self.ui.label(cx, lbl_id);
+            script_apply_eval!(cx, lbl, { draw_text +: { color: #(col) } });
+            self.ui.view(cx, bar_id).set_visible(cx, on);
+        }
+        self.ui
+            .label(cx, ids!(lib_fav_folder_label))
+            .set_text(cx, folder_names[active_folder]);
+
+        let fav_rows = [
+            (
+                ids!(lib_fav_0),
+                ids!(lib_fav_0_cover),
+                ids!(lib_fav_0_title),
+                ids!(lib_fav_0_up),
+            ),
+            (
+                ids!(lib_fav_1),
+                ids!(lib_fav_1_cover),
+                ids!(lib_fav_1_title),
+                ids!(lib_fav_1_up),
+            ),
+            (
+                ids!(lib_fav_2),
+                ids!(lib_fav_2_cover),
+                ids!(lib_fav_2_title),
+                ids!(lib_fav_2_up),
+            ),
+            (
+                ids!(lib_fav_3),
+                ids!(lib_fav_3_cover),
+                ids!(lib_fav_3_title),
+                ids!(lib_fav_3_up),
+            ),
+        ];
+        for (i, r) in fav_rows.into_iter().enumerate() {
+            if let Some(f) = self.state.library.favorites.get(i) {
+                self.ui.view(cx, r.0).set_visible(cx, true);
+                self.set_image_from_cover_key(cx, r.1, &seed_video_key((i + 1) % SEED_VIDEO_COUNT));
+                self.ui
+                    .label(cx, r.2)
+                    .set_text(cx, &truncate_display_width(&strip_middle_dots(&f.title), 28));
+                self.ui.label(cx, r.3).set_text(
+                    cx,
+                    &format!("{}  {} 播放", f.upper_name, format_count_cn(f.play_count)),
+                );
+            } else {
+                self.ui.view(cx, r.0).set_visible(cx, false);
+            }
+        }
+
+        self.ui
+            .view(cx, ids!(lib_offline_banner))
+            .set_visible(cx, self.state.library.offline_top_banner);
+        let pct = self.state.library.offline_progress_pct();
+        let done_mb = self.state.library.offline_summary.completed_bytes / 1_000_000;
+        let prog_mb = self.state.library.offline_summary.in_progress_bytes / 1_000_000;
+        self.ui.label(cx, ids!(lib_offline_storage_label)).set_text(
+            cx,
+            &format!(
+                "已缓存 {done_mb} MB  队列中 {prog_mb} MB  完成率 {pct:.0}%"
+            ),
+        );
+        let storage_w = ((self.state.viewport_width - 32.0) * f64::from(pct / 100.0)).max(8.0);
+        let mut s_fill = self.ui.view(cx, ids!(lib_offline_storage_fill));
+        script_apply_eval!(cx, s_fill, { width: #(storage_w) });
+        let off_rows = [
+            (
+                ids!(lib_offline_0),
+                ids!(lib_offline_0_cover),
+                ids!(lib_offline_0_title),
+                ids!(lib_offline_0_up),
+                ids!(lib_offline_0_state),
+            ),
+            (
+                ids!(lib_offline_1),
+                ids!(lib_offline_1_cover),
+                ids!(lib_offline_1_title),
+                ids!(lib_offline_1_up),
+                ids!(lib_offline_1_state),
+            ),
+            (
+                ids!(lib_offline_2),
+                ids!(lib_offline_2_cover),
+                ids!(lib_offline_2_title),
+                ids!(lib_offline_2_up),
+                ids!(lib_offline_2_state),
+            ),
+        ];
+        for (i, r) in off_rows.into_iter().enumerate() {
+            if let Some(o) = self.state.library.offline.get(i) {
+                self.ui.view(cx, r.0).set_visible(cx, true);
+                self.set_image_from_cover_key(cx, r.1, &seed_video_key((i + 3) % SEED_VIDEO_COUNT));
+                self.ui
+                    .label(cx, r.2)
+                    .set_text(cx, &truncate_display_width(&strip_middle_dots(&o.title), 26));
+                self.ui
+                    .label(cx, r.3)
+                    .set_text(cx, &format!("{}  {}", o.up_name, o.quality_label));
+                let state_txt = format!(
+                    "{:.0} MB / {:.0} MB",
+                    o.downloaded_bytes as f64 / 1_000_000.0,
+                    o.total_bytes as f64 / 1_000_000.0
+                );
+                self.ui.label(cx, r.4).set_text(cx, &state_txt);
+            } else {
+                self.ui.view(cx, r.0).set_visible(cx, false);
+            }
+        }
+    }
+
+    fn handle_player_social_sheet_hits(&mut self, cx: &mut Cx, event: &Event) {
+        match self.state.player.sheet {
+            PlayerSheet::Coin => {
+                if self.tapped(cx, event, ids!(coin_close_btn))
+                    || self.tapped(cx, event, ids!(coin_sheet_backdrop))
+                {
+                    self.state.player.sheet = PlayerSheet::None;
+                    self.sync_player_sheets_ui(cx);
+                } else if self.tapped(cx, event, ids!(coin_opt_1)) {
+                    self.state.player.coin_picker_count = 1;
+                    self.sync_coin_sheet_ui(cx);
+                } else if self.tapped(cx, event, ids!(coin_opt_2)) {
+                    self.state.player.coin_picker_count = 2;
+                    self.sync_coin_sheet_ui(cx);
+                } else if self.tapped(cx, event, ids!(coin_like_row)) {
+                    self.state.player.coin_picker_also_like =
+                        !self.state.player.coin_picker_also_like;
+                    self.sync_coin_sheet_ui(cx);
+                } else if self.tapped(cx, event, ids!(coin_confirm_btn)) {
+                    self.state.player.coined = true;
+                    if self.state.player.coin_picker_also_like {
+                        self.state.player.liked = true;
+                    }
+                    let cnt = self.state.player.coin_picker_count;
+                    self.state.player.sheet = PlayerSheet::None;
+                    self.sync_player_ui(cx);
+                    self.sync_player_sheets_ui(cx);
+                    self.show_toast(cx, &format!("已投 {cnt} 枚硬币"));
+                }
+            }
+            PlayerSheet::Fav => {
+                if self.tapped(cx, event, ids!(fav_close_btn))
+                    || self.tapped(cx, event, ids!(fav_sheet_backdrop))
+                {
+                    self.state.player.sheet = PlayerSheet::None;
+                    self.sync_player_sheets_ui(cx);
+                } else if self.tapped(cx, event, ids!(fav_folder_0)) {
+                    self.player_fav_checks[0] = !self.player_fav_checks[0];
+                    self.sync_fav_sheet_ui(cx);
+                } else if self.tapped(cx, event, ids!(fav_folder_1)) {
+                    self.player_fav_checks[1] = !self.player_fav_checks[1];
+                    self.sync_fav_sheet_ui(cx);
+                } else if self.tapped(cx, event, ids!(fav_folder_2)) {
+                    self.player_fav_checks[2] = !self.player_fav_checks[2];
+                    self.sync_fav_sheet_ui(cx);
+                } else if self.tapped(cx, event, ids!(fav_confirm_btn)) {
+                    self.state.player.faved = self.player_fav_checks.iter().any(|b| *b);
+                    self.state.player.sheet = PlayerSheet::None;
+                    self.sync_player_ui(cx);
+                    self.sync_player_sheets_ui(cx);
+                    self.show_toast(cx, "已更新收藏夹");
+                }
+            }
+            PlayerSheet::Report => {
+                if self.tapped(cx, event, ids!(report_close_btn))
+                    || self.tapped(cx, event, ids!(report_sheet_backdrop))
+                {
+                    self.state.player.sheet = PlayerSheet::None;
+                    self.sync_player_sheets_ui(cx);
+                } else if self.tapped(cx, event, ids!(report_reason_0)) {
+                    self.state.player.report_reason = 0;
+                    self.sync_report_sheet_ui(cx);
+                } else if self.tapped(cx, event, ids!(report_reason_1)) {
+                    self.state.player.report_reason = 1;
+                    self.sync_report_sheet_ui(cx);
+                } else if self.tapped(cx, event, ids!(report_reason_2)) {
+                    self.state.player.report_reason = 2;
+                    self.sync_report_sheet_ui(cx);
+                } else if self.tapped(cx, event, ids!(report_block_up_btn)) {
+                    self.state.player.sheet = PlayerSheet::None;
+                    self.sync_player_sheets_ui(cx);
+                    self.show_toast(cx, "已提交反馈并屏蔽该 UP 主");
+                }
+            }
+            _ => {}
+        }
+        self.ui.redraw(cx);
+    }
+
+    fn sync_coin_sheet_ui(&self, cx: &mut Cx) {
+        let two = self.state.player.coin_picker_count == 2;
+        self.ui.view(cx, ids!(coin_opt_1_bar)).set_visible(cx, !two);
+        self.ui.view(cx, ids!(coin_opt_2_bar)).set_visible(cx, two);
+        let c1 = if two { palette::TEXT_SUBTLE } else { palette::CYAN };
+        let c2 = if two { palette::CYAN } else { palette::TEXT_SUBTLE };
+        let mut l1 = self.ui.label(cx, ids!(coin_opt_1_label));
+        script_apply_eval!(cx, l1, { draw_text +: { color: #(c1) } });
+        let mut l2 = self.ui.label(cx, ids!(coin_opt_2_label));
+        script_apply_eval!(cx, l2, { draw_text +: { color: #(c2) } });
+        let t = self.ui.view(cx, ids!(coin_like_toggle));
+        set_wp_toggle_visual(cx, t, self.state.player.coin_picker_also_like);
+    }
+
+    fn sync_fav_sheet_ui(&self, cx: &mut Cx) {
+        for (i, id) in [
+            ids!(fav_folder_0_toggle),
+            ids!(fav_folder_1_toggle),
+            ids!(fav_folder_2_toggle),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let t = self.ui.view(cx, id);
+            set_wp_toggle_visual(cx, t, self.player_fav_checks[i]);
+        }
+    }
+
+    fn sync_report_sheet_ui(&self, cx: &mut Cx) {
+        let active = self.state.player.report_reason.min(2);
+        for (i, id) in [
+            ids!(report_reason_0_label),
+            ids!(report_reason_1_label),
+            ids!(report_reason_2_label),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let col = if i == active {
+                palette::CYAN
+            } else {
+                palette::TEXT_SECONDARY
+            };
+            let mut lbl = self.ui.label(cx, id);
+            script_apply_eval!(cx, lbl, { draw_text +: { color: #(col) } });
+        }
+    }
+
+    fn open_messages(&mut self, cx: &mut Cx) {
+        self.state.overlay = OverlayPage::Messages;
+        self.sync_messages_ui(cx);
+        self.sync_navigation(cx);
+        self.set_root_receded(cx, true);
+        let reduce = !self.state.settings.turnstile_3d;
+        if let Some(mut ts) = self
+            .ui
+            .widget(cx, ids!(messages_turnstile))
+            .borrow_mut::<TurnstileView>()
+        {
+            ts.set_reduce_motion(reduce);
+            ts.start_enter(cx);
+        }
+        self.ui.redraw(cx);
+    }
+
+    fn handle_messages_hits(&mut self, cx: &mut Cx, event: &Event) {
+        if self.tapped(cx, event, ids!(messages_back_btn)) {
+            self.close_overlay(cx);
+        } else if self.tapped(cx, event, ids!(messages_mark_read_btn)) {
+            self.state.messages.mark_all_read();
+            self.state.dynamic.unread_messages = 0;
+            self.sync_messages_ui(cx);
+            self.sync_dynamic_ui(cx);
+            self.sync_profile_ui(cx);
+            self.show_toast(cx, "已全部标为已读");
+        } else if self.tapped(cx, event, ids!(msg_tab_reply)) {
+            self.state.messages.select_tab(0);
+            self.sync_messages_ui(cx);
+            self.ui.redraw(cx);
+        } else if self.tapped(cx, event, ids!(msg_tab_like)) {
+            self.state.messages.select_tab(1);
+            self.sync_messages_ui(cx);
+            self.ui.redraw(cx);
+        } else if self.tapped(cx, event, ids!(msg_tab_at)) {
+            self.state.messages.select_tab(2);
+            self.sync_messages_ui(cx);
+            self.ui.redraw(cx);
+        } else if self.tapped(cx, event, ids!(msg_tab_dm)) {
+            self.state.messages.select_tab(3);
+            self.sync_messages_ui(cx);
+            self.ui.redraw(cx);
+        } else if self.state.messages.tab == 3 {
+            for (i, id) in [
+                ids!(msg_row_0),
+                ids!(msg_row_1),
+                ids!(msg_row_2),
+                ids!(msg_row_3),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                if self.tapped(cx, event, id) {
+                    if let Some(s) = self.state.messages.dm_sessions.get(i).cloned() {
+                        self.open_dm_thread(cx, s.talker_id, &format!("会话 {}", s.talker_id));
+                    }
+                    return;
+                }
+            }
+        }
+    }
+
+    fn sync_messages_ui(&mut self, cx: &mut Cx) {
+        let tab = self.state.messages.tab;
+        for (i, (lbl_id, bar_id)) in [
+            (ids!(msg_tab_reply_label), ids!(msg_tab_reply_bar)),
+            (ids!(msg_tab_like_label), ids!(msg_tab_like_bar)),
+            (ids!(msg_tab_at_label), ids!(msg_tab_at_bar)),
+            (ids!(msg_tab_dm_label), ids!(msg_tab_dm_bar)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let on = i == tab;
+            let col = if on {
+                palette::TEXT_PURE
+            } else {
+                palette::TEXT_SUBTLE
+            };
+            let mut lbl = self.ui.label(cx, lbl_id);
+            script_apply_eval!(cx, lbl, { draw_text +: { color: #(col) } });
+            self.ui.view(cx, bar_id).set_visible(cx, on);
+        }
+        let rows = [
+            (
+                ids!(msg_row_0),
+                ids!(msg_row_0_avatar),
+                ids!(msg_row_0_name),
+                ids!(msg_row_0_badge),
+                ids!(msg_row_0_summary),
+                ids!(msg_row_0_target),
+            ),
+            (
+                ids!(msg_row_1),
+                ids!(msg_row_1_avatar),
+                ids!(msg_row_1_name),
+                ids!(msg_row_1_badge),
+                ids!(msg_row_1_summary),
+                ids!(msg_row_1_target),
+            ),
+            (
+                ids!(msg_row_2),
+                ids!(msg_row_2_avatar),
+                ids!(msg_row_2_name),
+                ids!(msg_row_2_badge),
+                ids!(msg_row_2_summary),
+                ids!(msg_row_2_target),
+            ),
+            (
+                ids!(msg_row_3),
+                ids!(msg_row_3_avatar),
+                ids!(msg_row_3_name),
+                ids!(msg_row_3_badge),
+                ids!(msg_row_3_summary),
+                ids!(msg_row_3_target),
+            ),
+        ];
+        if tab == 3 {
+            for (i, r) in rows.into_iter().enumerate() {
+                if let Some(s) = self.state.messages.dm_sessions.get(i) {
+                    self.ui.view(cx, r.0).set_visible(cx, true);
+                    self.ui.label(cx, r.1).set_text(cx, "私");
+                    self.ui
+                        .label(cx, r.2)
+                        .set_text(cx, &format!("用户 {}", s.talker_id));
+                    self.ui.label(cx, r.3).set_text(
+                        cx,
+                        &if s.unread_count > 0 {
+                            s.unread_count.to_string()
+                        } else {
+                            String::new()
+                        },
+                    );
+                    self.ui.label(cx, r.4).set_text(cx, &s.last_msg_content);
+                    self.ui.label(cx, r.5).set_text(cx, "点击进入私信会话");
+                } else {
+                    self.ui.view(cx, r.0).set_visible(cx, false);
+                }
+            }
+        } else {
+            let items = match tab {
+                1 => &self.state.messages.like_items,
+                2 => &self.state.messages.at_items,
+                _ => &self.state.messages.reply_items,
+            };
+            for (i, r) in rows.into_iter().enumerate() {
+                if let Some(item) = items.get(i) {
+                    self.ui.view(cx, r.0).set_visible(cx, true);
+                    let ch = item
+                        .sender_name
+                        .chars()
+                        .next()
+                        .map(|c| c.to_string())
+                        .unwrap_or_else(|| "M".to_string());
+                    self.ui.label(cx, r.1).set_text(cx, &ch);
+                    self.ui.label(cx, r.2).set_text(cx, &item.sender_name);
+                    self.ui
+                        .label(cx, r.3)
+                        .set_text(cx, &item.counts.to_string());
+                    self.ui.label(cx, r.4).set_text(cx, &item.summary);
+                    self.ui.label(cx, r.5).set_text(cx, &item.target_title);
+                } else {
+                    self.ui.view(cx, r.0).set_visible(cx, false);
+                }
+            }
+        }
+    }
+
+    fn open_dm_thread(&mut self, cx: &mut Cx, talker: u64, title: &str) {
+        self.state.messages.open_thread(talker, title);
+        if self.state.messages.dm_messages.is_empty() {
+            self.state.messages.dm_messages = fallback_dm_messages(talker);
+        }
+        self.state.overlay = OverlayPage::DmThread;
+        self.sync_dm_ui(cx);
+        self.sync_navigation(cx);
+        let reduce = !self.state.settings.turnstile_3d;
+        if let Some(mut ts) = self
+            .ui
+            .widget(cx, ids!(dm_turnstile))
+            .borrow_mut::<TurnstileView>()
+        {
+            ts.set_reduce_motion(reduce);
+            ts.start_enter(cx);
+        }
+        self.ui.redraw(cx);
+    }
+
+    fn handle_dm_hits(&mut self, cx: &mut Cx, event: &Event) {
+        if self.tapped(cx, event, ids!(dm_back_btn)) {
+            self.state.messages.close_thread();
+            self.state.overlay = OverlayPage::Messages;
+            self.sync_messages_ui(cx);
+            self.sync_navigation(cx);
+            self.set_turnstile_state(cx, ids!(messages_turnstile), None, true);
+            self.ui.redraw(cx);
+        } else if self.tapped(cx, event, ids!(dm_send_btn)) {
+            self.state.messages.dm_draft = self.ui.text_input(cx, ids!(dm_input)).text();
+            self.send_dm_draft(cx);
+        }
+    }
+
+    fn send_dm_draft(&mut self, cx: &mut Cx) {
+        let text = self.state.messages.dm_draft.trim().to_string();
+        if text.is_empty() {
+            return;
+        }
+        let next_key = self.state.messages.dm_messages.len() as u64 + 1;
+        let talker = self.state.messages.active_talker.unwrap_or(11);
+        self.state.messages.push_dm(DmMessage {
+            msg_key: next_key,
+            msg_seqno: next_key,
+            sender_uid: 0,
+            receiver_id: talker,
+            msg_type: 1,
+            content: text,
+            timestamp: 0,
+        });
+        self.state.messages.dm_draft.clear();
+        self.ui.text_input(cx, ids!(dm_input)).set_text(cx, "");
+        self.sync_dm_ui(cx);
+        self.ui.redraw(cx);
+    }
+
+    fn sync_dm_ui(&mut self, cx: &mut Cx) {
+        let title = if self.state.messages.dm_title.is_empty() {
+            "私信会话"
+        } else {
+            self.state.messages.dm_title.as_str()
+        };
+        self.ui
+            .label(cx, ids!(dm_peer_title))
+            .set_text(cx, title);
+        let rows = [
+            (
+                ids!(dm_msg_0),
+                ids!(dm_msg_0_sender),
+                ids!(dm_msg_0_text),
+            ),
+            (
+                ids!(dm_msg_1),
+                ids!(dm_msg_1_sender),
+                ids!(dm_msg_1_text),
+            ),
+            (
+                ids!(dm_msg_2),
+                ids!(dm_msg_2_sender),
+                ids!(dm_msg_2_text),
+            ),
+            (
+                ids!(dm_msg_3),
+                ids!(dm_msg_3_sender),
+                ids!(dm_msg_3_text),
+            ),
+        ];
+        let start = self.state.messages.dm_messages.len().saturating_sub(4);
+        for (i, r) in rows.into_iter().enumerate() {
+            if let Some(m) = self.state.messages.dm_messages.get(start + i) {
+                self.ui.view(cx, r.0).set_visible(cx, true);
+                let sender = if m.sender_uid == 0 {
+                    "我"
+                } else {
+                    title
+                };
+                self.ui.label(cx, r.1).set_text(cx, sender);
+                self.ui.label(cx, r.2).set_text(cx, &m.content);
+            } else {
+                self.ui.view(cx, r.0).set_visible(cx, false);
+            }
+        }
+    }
+
+    fn open_live_room(&mut self, cx: &mut Cx, room_id: u64) {
+        self.state.live.room = Some(fallback_live_room(room_id));
+        self.state.overlay = OverlayPage::LiveRoom;
+        self.sync_live_ui(cx);
+        self.sync_navigation(cx);
+        self.set_root_receded(cx, true);
+        let reduce = !self.state.settings.turnstile_3d;
+        if let Some(mut ts) = self
+            .ui
+            .widget(cx, ids!(live_turnstile))
+            .borrow_mut::<TurnstileView>()
+        {
+            ts.set_reduce_motion(reduce);
+            ts.start_enter(cx);
+        }
+        self.ui.redraw(cx);
+    }
+
+    fn handle_live_hits(&mut self, cx: &mut Cx, event: &Event) {
+        if self.tapped(cx, event, ids!(live_back_btn)) {
+            self.close_overlay(cx);
+        } else if self.tapped(cx, event, ids!(live_audio_btn)) {
+            self.state.live.listening = !self.state.live.listening;
+            let room_title = self
+                .state
+                .live
+                .room
+                .as_ref()
+                .map(|r| r.title.clone())
+                .unwrap_or_else(|| "直播间".to_string());
+            if self.state.live.listening {
+                self.audio_queue.play_now(AudioTrack {
+                    bvid: "LIVE".to_string(),
+                    cid: 0,
+                    title: room_title,
+                    artist: "直播音频".to_string(),
+                    cover_url: String::new(),
+                    duration_secs: 0,
+                    is_live: true,
+                    room_id: self.state.live.room.as_ref().map(|r| r.room_id),
+                });
+                let now_ms = self.monotonic_ms();
+                if self.state.settings_model.bt_disconnect_soft_suspend {
+                    let _ = self
+                        .audio_queue
+                        .on_audio_route_disconnected(now_ms, AudioInterruptionReason::BluetoothDisconnected);
+                    let _ = self.audio_queue.resume_from_soft_suspend(now_ms);
+                }
+            }
+            self.sync_live_ui(cx);
+            self.show_toast(
+                cx,
+                if self.state.live.listening {
+                    "已切换为听直播音频模式"
+                } else {
+                    "已恢复直播画面"
+                },
+            );
+        } else if self.tapped(cx, event, ids!(live_chat_send_btn)) {
+            self.state.live.chat_draft = self.ui.text_input(cx, ids!(live_chat_input)).text();
+            self.send_live_chat(cx);
+        }
+    }
+
+    fn send_live_chat(&mut self, cx: &mut Cx) {
+        let text = self.state.live.chat_draft.trim().to_string();
+        if text.is_empty() {
+            return;
+        }
+        self.state.live.push_danmaku(&text);
+        self.state.live.bump_frame();
+        self.state.live.chat_draft.clear();
+        self.ui
+            .text_input(cx, ids!(live_chat_input))
+            .set_text(cx, "");
+        self.sync_live_ui(cx);
+        self.ui.redraw(cx);
+    }
+
+    fn sync_live_ui(&mut self, cx: &mut Cx) {
+        self.set_image_from_cover_key(cx, ids!(live_cover_img), &seed_video_key(1));
+        if let Some(room) = &self.state.live.room {
+            self.ui
+                .label(cx, ids!(live_title_label))
+                .set_text(cx, &room.title);
+            self.ui
+                .label(cx, ids!(live_up_name))
+                .set_text(cx, &room.uname);
+            self.ui
+                .label(cx, ids!(live_area_label))
+                .set_text(cx, &format!("分区 {}", room.area_name));
+            self.ui
+                .label(cx, ids!(live_pop_label))
+                .set_text(cx, &format!("{}人气", format_count_cn(room.online)));
+        }
+        self.ui.label(cx, ids!(live_brotli_badge)).set_text(
+            cx,
+            &format!("Brotli WS {} 帧", self.state.live.ws_frame_count),
+        );
+        self.ui.label(cx, ids!(live_audio_label)).set_text(
+            cx,
+            if self.state.live.listening {
+                "看画面"
+            } else {
+                "听直播"
+            },
+        );
+        let dm_ids = [
+            (ids!(live_dm_0), ids!(live_dm_0_shadow)),
+            (ids!(live_dm_1), ids!(live_dm_1_shadow)),
+            (ids!(live_dm_2), ids!(live_dm_2_shadow)),
+            (ids!(live_dm_3), ids!(live_dm_3_shadow)),
+        ];
+        let chat_ids = [
+            ids!(live_chat_0),
+            ids!(live_chat_1),
+            ids!(live_chat_2),
+            ids!(live_chat_3),
+        ];
+        let start = self.state.live.danmaku.len().saturating_sub(4);
+        for i in 0..4 {
+            let txt = self
+                .state
+                .live
+                .danmaku
+                .get(start + i)
+                .map(String::as_str)
+                .unwrap_or("");
+            self.ui.label(cx, dm_ids[i].0).set_text(cx, txt);
+            self.ui.label(cx, dm_ids[i].1).set_text(cx, txt);
+            self.ui.label(cx, chat_ids[i]).set_text(cx, txt);
+        }
+    }
+
+    fn open_plugins(&mut self, cx: &mut Cx) {
+        if self.state.plugins.items.is_empty() {
+            self.install_sample_plugins(cx);
+        }
+        self.state.overlay = OverlayPage::Plugins;
+        self.sync_plugins_ui(cx);
+        self.sync_navigation(cx);
+        self.set_root_receded(cx, true);
+        let reduce = !self.state.settings.turnstile_3d;
+        if let Some(mut ts) = self
+            .ui
+            .widget(cx, ids!(plugins_turnstile))
+            .borrow_mut::<TurnstileView>()
+        {
+            ts.set_reduce_motion(reduce);
+            ts.start_enter(cx);
+        }
+        self.ui.redraw(cx);
+    }
+
+    fn install_sample_plugins(&mut self, cx: &mut Cx) {
+        if let Some(mgr) = self.plugin_manager.as_mut() {
+            let _ = mgr.install_builtin_samples();
+            self.refresh_plugins_from_manager();
+            self.state.plugins.status = format!(
+                "已载入 {} 个内置 BPX 示例插件",
+                self.state.plugins.items.len()
+            );
+            self.sync_plugins_ui(cx);
+        }
+    }
+
+    fn toggle_plugin_enabled(&mut self, cx: &mut Cx, id: &str) {
+        if let Some(enabled) = self.state.plugins.toggle(id) {
+            if let Some(mgr) = self.plugin_manager.as_mut() {
+                let _ = mgr.set_enabled(id, enabled);
+            }
+            self.sync_plugins_ui(cx);
+            self.ui.redraw(cx);
+        }
+    }
+
+    fn inspect_plugin_source(&mut self, cx: &mut Cx, id: &str) {
+        self.state.plugins.select(id);
+        let src = self
+            .plugin_manager
+            .as_ref()
+            .and_then(|m| m.inspect_source(id).ok())
+            .unwrap_or_else(|| "未找到插件源码".to_string());
+        self.state.plugins.source_text = truncate_display_width(&src.replace('\n', " "), 220);
+        self.sync_plugins_ui(cx);
+        self.ui.redraw(cx);
+    }
+
+    fn install_plugin_from_input(&mut self, cx: &mut Cx, raw: &str) {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            self.show_toast(cx, "请先粘贴 .bpx.json 内容");
+            return;
+        }
+        if let Some(mgr) = self.plugin_manager.as_mut() {
+            match mgr.install_bpx_json(trimmed, TrustBadge::LocalUnverified) {
+                Ok(installed) => {
+                    self.state.plugins.status = format!("已安装 {}", installed.manifest.name);
+                    self.ui
+                        .text_input(cx, ids!(plugin_import_input))
+                        .set_text(cx, "");
+                    self.refresh_plugins_from_manager();
+                    self.sync_plugins_ui(cx);
+                    self.show_toast(cx, "插件已导入并完成清单校验");
+                }
+                Err(err) => {
+                    self.state.plugins.status = format!("导入失败: {err}");
+                    self.sync_plugins_ui(cx);
+                }
+            }
+        }
+    }
+
+    fn handle_plugins_hits(&mut self, cx: &mut Cx, event: &Event) {
+        if self.tapped(cx, event, ids!(plugins_back_btn)) {
+            self.close_overlay(cx);
+            return;
+        } else if self.tapped(cx, event, ids!(plugins_install_samples_btn)) {
+            self.install_sample_plugins(cx);
+            self.show_toast(cx, "已刷新内置 BPX 示例插件");
+            return;
+        } else if self.tapped(cx, event, ids!(plugin_source_close_btn)) {
+            self.state.plugins.clear_select();
+            self.sync_plugins_ui(cx);
+            self.ui.redraw(cx);
+            return;
+        } else if self.tapped(cx, event, ids!(plugin_import_btn)) {
+            let raw = self.ui.text_input(cx, ids!(plugin_import_input)).text();
+            self.install_plugin_from_input(cx, &raw);
+            return;
+        }
+
+        let toggle_ids = [
+            ids!(plugin_toggle_0),
+            ids!(plugin_toggle_1),
+            ids!(plugin_toggle_2),
+            ids!(plugin_toggle_3),
+        ];
+        let inspect_ids = [
+            ids!(plugin_inspect_0),
+            ids!(plugin_inspect_1),
+            ids!(plugin_inspect_2),
+            ids!(plugin_inspect_3),
+        ];
+        for i in 0..4 {
+            let Some(item) = self.state.plugins.items.get(i).cloned() else {
+                continue;
+            };
+            if self.tapped(cx, event, toggle_ids[i]) {
+                self.toggle_plugin_enabled(cx, &item.id);
+                return;
+            }
+            if self.tapped(cx, event, inspect_ids[i]) {
+                self.inspect_plugin_source(cx, &item.id);
+                return;
+            }
+        }
+    }
+
+    fn sync_plugins_ui(&mut self, cx: &mut Cx) {
+        let status = if self.state.plugins.status.is_empty() {
+            format!(
+                "纯 Rust BPX 沙箱运行时 无 JIT  已装 {} 个插件",
+                self.state.plugins.items.len()
+            )
+        } else {
+            self.state.plugins.status.clone()
+        };
+        self.ui
+            .label(cx, ids!(plugins_status_label))
+            .set_text(cx, &status);
+
+        let rows = [
+            (
+                ids!(plugin_row_0),
+                ids!(plugin_name_0),
+                ids!(plugin_meta_0),
+                ids!(plugin_toggle_0),
+            ),
+            (
+                ids!(plugin_row_1),
+                ids!(plugin_name_1),
+                ids!(plugin_meta_1),
+                ids!(plugin_toggle_1),
+            ),
+            (
+                ids!(plugin_row_2),
+                ids!(plugin_name_2),
+                ids!(plugin_meta_2),
+                ids!(plugin_toggle_2),
+            ),
+            (
+                ids!(plugin_row_3),
+                ids!(plugin_name_3),
+                ids!(plugin_meta_3),
+                ids!(plugin_toggle_3),
+            ),
+        ];
+        for (i, r) in rows.into_iter().enumerate() {
+            if let Some(p) = self.state.plugins.items.get(i) {
+                self.ui.view(cx, r.0).set_visible(cx, true);
+                self.ui.label(cx, r.1).set_text(cx, &p.name);
+                let meta = format!(
+                    "{}  v{}  {}  {}",
+                    p.trust_label, p.version, p.slot, p.source_kind
+                );
+                self.ui.label(cx, r.2).set_text(cx, &meta);
+                let tog = self.ui.view(cx, r.3);
+                set_wp_toggle_visual(cx, tog, p.enabled);
+            } else {
+                self.ui.view(cx, r.0).set_visible(cx, false);
+            }
+        }
+        let show_src = self.state.plugins.selected.is_some();
+        self.ui
+            .view(cx, ids!(plugin_source_panel))
+            .set_visible(cx, show_src);
+        if show_src {
+            if let Some(sel) = &self.state.plugins.selected {
+                self.ui
+                    .label(cx, ids!(plugin_source_title))
+                    .set_text(cx, &format!("源码审查  {sel}"));
+            }
+            self.ui
+                .label(cx, ids!(plugin_source_label))
+                .set_text(cx, &self.state.plugins.source_text);
+        }
     }
 }

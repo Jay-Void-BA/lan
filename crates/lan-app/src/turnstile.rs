@@ -5,13 +5,14 @@
 
 use makepad_widgets::*;
 
-const ENTER_DURATION_S: f64 = 0.19;
-const EXIT_DURATION_S: f64 = 0.15;
-const LAUNCH_DURATION_S: f64 = 0.26;
+const ENTER_DURATION_S: f64 = 0.22;
+const EXIT_DURATION_S: f64 = 0.16;
+const LAUNCH_DURATION_S: f64 = 0.70;
+pub const LAUNCH_STAGGER_STEP_S: f64 = 0.075;
 const ENTER_START_DEG: f32 = 18.0;
 const ENTER_START_TX: f32 = 28.0;
-const LAUNCH_START_DEG: f32 = 14.0;
-const LAUNCH_START_TX: f32 = 38.0;
+const LAUNCH_START_DEG: f32 = 24.0;
+const LAUNCH_START_TX: f32 = 42.0;
 
 script_mod! {
     use mod.prelude.widgets.*
@@ -93,6 +94,10 @@ pub struct TurnstileView {
     next_frame: NextFrame,
     #[rust(ENTER_DURATION_S)]
     duration_s: f64,
+    #[rust]
+    launch_wave: bool,
+    #[rust]
+    launch_elapsed_s: f64,
 }
 
 impl TurnstileView {
@@ -120,6 +125,8 @@ impl TurnstileView {
         self.target_alpha = 1.0;
         self.pivot_x = 0.0;
         self.animating = false;
+        self.launch_wave = false;
+        self.launch_elapsed_s = 0.0;
         self.last_time = None;
         self.view.set_visible(cx, true);
         self.view.set_optimize(cx, ViewOptimize::Texture);
@@ -138,6 +145,8 @@ impl TurnstileView {
         self.target_alpha = self.alpha;
         self.pivot_x = 0.0;
         self.animating = false;
+        self.launch_wave = false;
+        self.launch_elapsed_s = 0.0;
         self.last_time = None;
         self.view.set_visible(cx, true);
         self.view.set_optimize(cx, ViewOptimize::Texture);
@@ -145,7 +154,8 @@ impl TurnstileView {
         self.view.redraw(cx);
     }
 
-    /// Cold-launch right-to-left stagger (+38dp -> 0, rotateY +14 deg -> 0, ~260ms).
+    /// Ceremonial cold-launch left-hinge 3D Turnstile wave (`~700ms`, `24 deg -> 0`, `tx: +42 -> 0`).
+    /// Paired with staggered header/sub-bar/content/dock wave offsets in `App::handle_anim_frame`.
     /// Instantly interruptible on any touch via `interrupt_launch`.
     pub fn trigger_cold_launch(&mut self, cx: &mut Cx) {
         if self.forced_angle_deg.is_some() || self.reduce_motion {
@@ -155,11 +165,13 @@ impl TurnstileView {
         self.view.set_visible(cx, true);
         self.pivot_x = 0.0;
         self.duration_s = LAUNCH_DURATION_S;
+        self.launch_wave = true;
+        self.launch_elapsed_s = 0.0;
         self.angle_rad = LAUNCH_START_DEG.to_radians();
         self.target_angle_rad = 0.0;
         self.tx = LAUNCH_START_TX;
         self.target_tx = 0.0;
-        self.alpha = 0.25;
+        self.alpha = 0.22;
         self.target_alpha = 1.0;
         self.animating = true;
         self.last_time = None;
@@ -169,10 +181,36 @@ impl TurnstileView {
         self.view.redraw(cx);
     }
 
+    /// Freeze the cold-launch 3D Turnstile at a normalized progress `t` in `[0.0, 1.0]` for previews.
+    pub fn lock_launch_preview(&mut self, cx: &mut Cx, t: f32) {
+        let clamped = t.clamp(0.0, 1.0);
+        let ease = 1.0 - (1.0 - clamped).powi(2);
+        let deg = LAUNCH_START_DEG * (1.0 - ease);
+        let tx = LAUNCH_START_TX * (1.0 - ease);
+        let alpha = 0.22 + 0.78 * ease;
+        self.forced_angle_deg = Some(deg);
+        self.launch_wave = false;
+        self.launch_elapsed_s = 0.0;
+        self.angle_rad = deg.to_radians();
+        self.target_angle_rad = self.angle_rad;
+        self.tx = tx;
+        self.target_tx = tx;
+        self.alpha = alpha;
+        self.target_alpha = alpha;
+        self.pivot_x = 0.0;
+        self.animating = false;
+        self.last_time = None;
+        self.view.set_visible(cx, true);
+        self.view.set_optimize(cx, ViewOptimize::Texture);
+        self.apply_uniforms(cx);
+        self.view.redraw(cx);
+    }
+
     pub fn interrupt_launch(&mut self, cx: &mut Cx) {
         if !self.animating || self.forced_angle_deg.is_some() {
             return;
         }
+        self.launch_wave = false;
         self.show_settled(cx);
     }
 
@@ -184,6 +222,7 @@ impl TurnstileView {
         let was_visible = self.view.visible();
         self.view.set_visible(cx, true);
         self.pivot_x = 0.0;
+        self.launch_wave = false;
         self.duration_s = ENTER_DURATION_S;
         if !was_visible || !self.animating {
             if self.reduce_motion {
@@ -212,6 +251,7 @@ impl TurnstileView {
             return;
         }
         self.pivot_x = 0.0;
+        self.launch_wave = false;
         self.duration_s = EXIT_DURATION_S;
         if self.reduce_motion {
             self.target_angle_rad = 0.0;
@@ -238,6 +278,8 @@ impl TurnstileView {
         self.alpha = 1.0;
         self.target_alpha = 1.0;
         self.animating = false;
+        self.launch_wave = false;
+        self.launch_elapsed_s = 0.0;
         self.last_time = None;
         self.view.set_visible(cx, true);
         self.view.set_optimize(cx, ViewOptimize::None);
@@ -274,22 +316,33 @@ impl Widget for TurnstileView {
                     None => 1.0 / 60.0,
                 };
                 self.last_time = Some(ne.time);
-                let rate = 6.2 / self.duration_s.max(0.05) as f32;
-                let k = 1.0 - (-dt * rate).exp();
+                let settled = if self.launch_wave {
+                    self.launch_elapsed_s += dt as f64;
+                    let p = (self.launch_elapsed_s / self.duration_s.max(0.05)).clamp(0.0, 1.0) as f32;
+                    let ease = 1.0 - (1.0 - p).powi(2);
+                    self.angle_rad = (LAUNCH_START_DEG * (1.0 - ease)).to_radians();
+                    self.tx = LAUNCH_START_TX * (1.0 - ease);
+                    self.alpha = 0.22 + 0.78 * ease;
+                    p >= 1.0
+                } else {
+                    let rate = 6.2 / self.duration_s.max(0.05) as f32;
+                    let k = 1.0 - (-dt * rate).exp();
 
-                self.angle_rad += (self.target_angle_rad - self.angle_rad) * k;
-                self.tx += (self.target_tx - self.tx) * k;
-                self.alpha += (self.target_alpha - self.alpha) * k;
+                    self.angle_rad += (self.target_angle_rad - self.angle_rad) * k;
+                    self.tx += (self.target_tx - self.tx) * k;
+                    self.alpha += (self.target_alpha - self.alpha) * k;
 
-                let settled = (self.angle_rad - self.target_angle_rad).abs() < 0.001
-                    && (self.tx - self.target_tx).abs() < 0.15
-                    && (self.alpha - self.target_alpha).abs() < 0.005;
+                    (self.angle_rad - self.target_angle_rad).abs() < 0.001
+                        && (self.tx - self.target_tx).abs() < 0.15
+                        && (self.alpha - self.target_alpha).abs() < 0.005
+                };
 
                 if settled {
                     self.angle_rad = self.target_angle_rad;
                     self.tx = self.target_tx;
                     self.alpha = self.target_alpha;
                     self.animating = false;
+                    self.launch_wave = false;
                     self.last_time = None;
                     if self.forced_angle_deg.is_none() {
                         self.view.set_optimize(cx, ViewOptimize::None);
