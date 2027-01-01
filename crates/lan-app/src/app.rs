@@ -1055,7 +1055,7 @@ impl App {
                     self.show_toast(cx, "投币成功");
                 }
                 CoreEvent::SocialFavFoldersUpdated { prompt, .. } => {
-                    self.show_toast(cx, &prompt);
+                    self.show_toast(cx, if prompt { "收藏夹已更新" } else { "已取消收藏" });
                 }
                 CoreEvent::SocialRelationUpdated { .. } => {
                     self.show_toast(cx, "关系状态已更新");
@@ -2049,7 +2049,7 @@ impl App {
             self.sync_player_sheets_ui(cx);
             self.ui.redraw(cx);
         } else if self.tapped(cx, event, ids!(p_up_tap)) {
-            let (mid, name) = match (&self.state.player.detail, &self.state.player.card) {
+            let (mid, name) = match (&self.state.player.detail, &self.state.player.active_card) {
                 (Some(d), _) => (d.up_mid, d.up_name.clone()),
                 (None, Some(c)) => (0, c.up_name.clone()),
                 (None, None) => (1024_8096, "岚客户端实验室".to_string()),
