@@ -2051,7 +2051,7 @@ impl App {
         } else if self.tapped(cx, event, ids!(p_up_tap)) {
             let (mid, name) = match (&self.state.player.detail, &self.state.player.active_card) {
                 (Some(d), _) => (d.up_mid, d.up_name.clone()),
-                (None, Some(c)) => (0, c.up_name.clone()),
+                (None, Some(c)) => (c.up_mid, c.up_name.clone()),
                 (None, None) => (1024_8096, "岚客户端实验室".to_string()),
             };
             self.open_space(cx, mid, &name);

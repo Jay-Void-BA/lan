@@ -8,8 +8,12 @@ pub mod session;
 pub mod settings;
 
 pub use api::{
+    format_bv_share_text, EcosystemClient, MultiSearchEntry, MultiSearchType, RelatedArchiveItem,
+    RelationListClient, RelationTagItem, RelationUserItem, RelationUserPage, RichCommentMeta,
+    SearchBangumiItem, SearchDurationFilter, SearchLiveItem, SearchSortOrder, SearchUserItem,
     SpaceAccountInfo, SpaceArchiveItem, SpaceArchivePage, SpaceClient, SpaceDynamicItem,
-    SpaceDynamicPage, SpaceRelationStat, SpaceSeasonSeriesItem, SpaceSort,
+    SpaceDynamicPage, SpaceRelationStat, SpaceSeasonSeriesItem, SpaceSort, UgcSeasonEpisode,
+    UgcSeasonInfo, WatchLaterClient, WatchLaterItem,
 };
 pub use error::{BiliError, CoreError};
 pub use settings::{

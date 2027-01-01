@@ -9,6 +9,7 @@ pub mod player;
 pub mod search;
 pub mod social;
 pub mod space;
+pub mod ecosystem;
 
 pub use danmaku::{
     decode_danmaku_payload, inflate_raw_deflate, parse_danmaku_xml, to_zig_danmaku_inputs,
@@ -48,4 +49,11 @@ pub use social::{
 pub use space::{
     SpaceAccountInfo, SpaceArchiveItem, SpaceArchivePage, SpaceClient, SpaceDynamicItem,
     SpaceDynamicPage, SpaceRelationStat, SpaceSeasonSeriesItem, SpaceSort,
+};
+pub use ecosystem::{
+    format_bv_share_text, parse_multi_search_results, parse_rich_comment_meta, parse_ugc_season,
+    EcosystemClient, MultiSearchEntry, MultiSearchType, RelatedArchiveItem, RelationListClient,
+    RelationTagItem, RelationUserItem, RelationUserPage, RichCommentMeta, SearchBangumiItem,
+    SearchDurationFilter, SearchLiveItem, SearchSortOrder, SearchUserItem, UgcSeasonEpisode,
+    UgcSeasonInfo, WatchLaterClient, WatchLaterItem,
 };
