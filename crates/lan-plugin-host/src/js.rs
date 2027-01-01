@@ -263,7 +263,7 @@ impl Parser {
                         let params = self.parse_params()?;
                         let body = self.parse_block()?;
                         Function { params, body }
-                    } else if self.eat_op(":") {
+                    } else if self.eat_punct(':') {
                         self.parse_function_value()?
                     } else {
                         return Err(PluginError::ScriptError(format!(
@@ -607,7 +607,7 @@ impl Parser {
                             ));
                         }
                     };
-                    if !self.eat_op(":") {
+                    if !self.eat_punct(':') {
                         return Err(PluginError::ScriptError(
                             "expected ':' in object literal".to_string(),
                         ));
