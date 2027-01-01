@@ -4152,7 +4152,7 @@ impl App {
             img_ref.set_visible(cx, true);
             if let Some(mut img) = img_ref.borrow_mut() {
                 img.set_texture(Some(cached.main.clone()), 0);
-            }
+            };
         }
     }
 

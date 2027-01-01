@@ -45,7 +45,7 @@ fn mix(a: (u8, u8, u8), b: (u8, u8, u8), t: f32) -> (u8, u8, u8) {
 pub fn build_seed_texture(cx: &mut Cx, width: usize, height: usize, palette_idx: usize) -> Texture {
     let width = width.max(16);
     let height = height.max(16);
-    let palette = PALETTES[palette_idx % PALETTES.len()];
+    let palette = &PALETTES[palette_idx % PALETTES.len()];
     let mut pixels = vec![0u32; width * height];
     let cxf = width as f32 - 1.0;
     let cyf = height as f32 - 1.0;
