@@ -313,7 +313,7 @@ impl RelationListClient {
 }
 
 fn parse_relation_user_page(json: &Value) -> RelationUserPage {
-    let items = json
+    let items: Vec<RelationUserItem> = json
         .pointer("/data/list")
         .and_then(Value::as_array)
         .map(|arr| {
