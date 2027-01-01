@@ -78,7 +78,10 @@ async fn fetch_account_info_and_relation_stat_work_offline() {
     let info = client.fetch_account_info(12345).await.expect("account info");
     assert_eq!(info.mid, 12345);
     assert_eq!(info.name, "岚测试UP");
-    assert_eq!(info.face, "https://i0.hdslb.com/bfs/face/test.jpg");
+    assert_eq!(
+        info.face,
+        "https://i0.hdslb.com/bfs/face/test.jpg@480w_300h_1c.jpg"
+    );
     assert_eq!(info.level, 6);
     assert_eq!(info.official_title, "知名科技UP主");
     assert_eq!(info.live_room_id, 888999);
@@ -154,7 +157,10 @@ async fn fetch_archives_sends_click_sort_keyword_and_wbi_signature() {
     let item = &page.items[0];
     assert_eq!(item.bvid, "BV1space0001");
     assert_eq!(item.aid, 10001);
-    assert_eq!(item.pic, "https://i0.hdslb.com/bfs/archive/rust.jpg");
+    assert_eq!(
+        item.pic,
+        "https://i0.hdslb.com/bfs/archive/rust.jpg@480w_300h_1c.jpg"
+    );
     assert_eq!(item.play, 54321);
     assert!(item.is_union_video);
     assert!(!item.is_charge_video);
@@ -227,7 +233,10 @@ async fn fetch_dynamics_supports_pagination_offset() {
     assert_eq!(item.author_mid, 12345);
     assert_eq!(item.text, "新视频上线");
     assert_eq!(item.bvid, "BV1dyn0001");
-    assert_eq!(item.archive_cover, "https://i0.hdslb.com/bfs/archive/dyn.jpg");
+    assert_eq!(
+        item.archive_cover,
+        "https://i0.hdslb.com/bfs/archive/dyn.jpg@480w_300h_1c.jpg"
+    );
 }
 
 #[tokio::test]
@@ -310,7 +319,10 @@ async fn fetch_seasons_series_parses_list_and_nested_items_lists() {
     assert_eq!(flat[0].id, 701);
     assert!(flat[0].is_season);
     assert_eq!(flat[0].recent_bvids, vec!["BV1a", "BV1b"]);
-    assert_eq!(flat[0].cover, "https://i0.hdslb.com/bfs/archive/s701.jpg");
+    assert_eq!(
+        flat[0].cover,
+        "https://i0.hdslb.com/bfs/archive/s701.jpg@480w_300h_1c.jpg"
+    );
 
     let nested = client
         .fetch_seasons_series(67890, 1, 10)
