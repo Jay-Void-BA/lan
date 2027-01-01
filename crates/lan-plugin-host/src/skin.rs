@@ -90,7 +90,7 @@ impl ResolvedSkin {
         ];
         pairs
             .iter()
-            .all(|(fg, bg)| contrast_ratio_hex(fg.as_str(), bg.as_str()).map_or(false, |ratio| ratio >= AA_CONTRAST))
+            .all(|(fg, bg)| contrast_ratio_hex(fg.as_str(), bg.as_str()).is_some_and(|ratio| ratio >= AA_CONTRAST))
     }
 }
 

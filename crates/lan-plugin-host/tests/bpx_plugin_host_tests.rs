@@ -177,7 +177,7 @@ fn composer_templates_and_oled_skin() {
     assert_eq!(expanded[0], "2026-12-27 在此");
 
     // A plugin requesting a white/grey background must never overwrite the pure-black canvas.
-    let skin_json = r#"{"skin":{"surfaces":["home"],"tokens":{"light":{"background":"#FFFFFF"},"dark":{"background":"#FFFFFF","accent":"#222222","seekbarAccent":"#333333","textPrimary":"#FFFFFF"}}}}"#;
+    let skin_json = r##"{"skin":{"surfaces":["home"],"tokens":{"light":{"background":"#FFFFFF"},"dark":{"background":"#FFFFFF","accent":"#222222","seekbarAccent":"#333333","textPrimary":"#FFFFFF"}}}}"##;
     let skin = SkinSpec::from_json(skin_json).expect("skin");
     let resolved = resolve_skin(&skin);
     assert_eq!(resolved.canvas, "#000000");

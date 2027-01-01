@@ -421,13 +421,9 @@ fn locate_element(html: &str, selector: &Selector) -> Option<(Tag, usize, usize)
         let start = cursor + relative;
         let rest = &html[start + 1..];
         if rest.starts_with('!') || rest.starts_with('?') {
-            match html[start..].find('>') {
-                Some(end) => {
-                    cursor = start + end + 1;
-                    continue;
-                }
-                None => return None,
-            }
+            let end = html[start..].find('>')?;
+            cursor = start + end + 1;
+            continue;
         }
         let close_offset = html[start..].find('>')?;
         let tag = parse_tag(&html[start + 1..start + close_offset]);
