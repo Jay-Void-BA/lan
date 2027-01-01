@@ -155,7 +155,7 @@ fn utf8_len(byte: u8) -> usize {
         2
     } else if byte >> 4 == 0b1110 {
         3
-    } else if byte >> 3 == 0b1111_0 {
+    } else if byte >> 3 == 0b1_1110 {
         4
     } else {
         1

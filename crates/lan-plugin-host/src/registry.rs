@@ -180,7 +180,7 @@ impl RevocationList {
                 if let Some(serde_json::Value::Array(items)) = map.get("revoked") {
                     for item in items {
                         match item {
-                            serde_json::Value::String(id) => list.revoked_ids.push(id),
+                            serde_json::Value::String(id) => list.revoked_ids.push(id.clone()),
                             serde_json::Value::Object(entry) => {
                                 if let Some(id) = entry.get("id").and_then(|v| v.as_str()) {
                                     list.revoked_ids.push(id.to_string());
