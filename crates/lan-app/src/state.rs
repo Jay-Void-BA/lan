@@ -16,6 +16,7 @@ use bili_core::api::live::LiveRoomInfo;
 use bili_core::api::message::{
     DmMessage, DmSessionSummary, MessageFeedItem, MessageFeedKind, UnreadCounts,
 };
+use bili_core::api::ecosystem::{RelationUserItem, WatchLaterItem};
 use bili_core::api::player::{CommentItem, CommentSortMode, VideoDetail};
 use bili_core::api::search::HotSearchWord;
 use bili_core::api::social::FavFolderSummary;
@@ -96,6 +97,8 @@ pub enum OverlayPage {
     LiveRoom,
     Plugins,
     Space,
+    WatchLater,
+    Relations,
 }
 
 /// Swift-page settings sub-navigation: everyday root vs. a category detail vs. the 开发者 page.
@@ -445,6 +448,8 @@ pub enum PreviewPage {
     Plugins,
     PlayerCoin,
     Space,
+    WatchLater,
+    Relations,
 }
 
 #[derive(Clone, Debug)]
@@ -482,6 +487,8 @@ impl PreviewConfig {
             Some("plugins") => PreviewPage::Plugins,
             Some("player_coin") => PreviewPage::PlayerCoin,
             Some("space") => PreviewPage::Space,
+            Some("watchlater") => PreviewPage::WatchLater,
+            Some("relations") => PreviewPage::Relations,
             _ => PreviewPage::Discover,
         };
         let channel = match std::env::var("LAN_PREVIEW_CHANNEL").ok().as_deref() {
@@ -1504,6 +1511,133 @@ pub fn fallback_live_room(room_id: u64) -> LiveRoomInfo {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RelationTab {
+    #[default]
+    Following,
+    Followers,
+    Blacks,
+}
+
+#[derive(Clone, Debug)]
+pub struct WatchLaterState {
+    pub items: Vec<WatchLaterItem>,
+}
+
+impl Default for WatchLaterState {
+    fn default() -> Self {
+        Self {
+            items: vec![
+                WatchLaterItem {
+                    aid: 2001,
+                    bvid: "BV1LanWL01".to_string(),
+                    cid: 3001,
+                    title: "纯黑 OLED 上的 Metro 3D 翻页动效实现解析".to_string(),
+                    pic: String::new(),
+                    owner_mid: 1024_8096,
+                    owner_name: "岚客户端实验室".to_string(),
+                    duration_secs: 868,
+                    progress_secs: 142,
+                    view: 128_400,
+                    danmaku: 942,
+                    add_at: 1_767_220_000,
+                },
+                WatchLaterItem {
+                    aid: 2002,
+                    bvid: "BV1LanWL02".to_string(),
+                    cid: 3002,
+                    title: "Zig 与 Rust 零拷贝协作: 百万级弹幕碰撞排版".to_string(),
+                    pic: String::new(),
+                    owner_mid: 1024_8096,
+                    owner_name: "岚客户端实验室".to_string(),
+                    duration_secs: 1085,
+                    progress_secs: 0,
+                    view: 96_210,
+                    danmaku: 615,
+                    add_at: 1_767_180_000,
+                },
+                WatchLaterItem {
+                    aid: 2003,
+                    bvid: "BV1LanWL03".to_string(),
+                    cid: 3003,
+                    title: "BPX 插件沙箱如何做到零 JIT 跨平台安全运行".to_string(),
+                    pic: String::new(),
+                    owner_mid: 2048_1024,
+                    owner_name: "帧率观察员".to_string(),
+                    duration_secs: 1276,
+                    progress_secs: 320,
+                    view: 52_340,
+                    danmaku: 412,
+                    add_at: 1_767_140_000,
+                },
+            ],
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct RelationsState {
+    pub tab: RelationTab,
+    pub followings: Vec<RelationUserItem>,
+    pub followers: Vec<RelationUserItem>,
+    pub blacks: Vec<RelationUserItem>,
+}
+
+impl Default for RelationsState {
+    fn default() -> Self {
+        Self {
+            tab: RelationTab::Following,
+            followings: vec![
+                RelationUserItem {
+                    mid: 1024_8096,
+                    uname: "岚客户端实验室".to_string(),
+                    face: String::new(),
+                    sign: "极简纯黑 OLED 客户端体验研究与工程实践".to_string(),
+                    attribute: 2,
+                    mtime: 1_767_200_000,
+                },
+                RelationUserItem {
+                    mid: 2048_1024,
+                    uname: "帧率观察员".to_string(),
+                    face: String::new(),
+                    sign: "120Hz 弹幕与硬件解码基准测试".to_string(),
+                    attribute: 2,
+                    mtime: 1_767_150_000,
+                },
+                RelationUserItem {
+                    mid: 4096_5120,
+                    uname: "极简排版工坊".to_string(),
+                    face: String::new(),
+                    sign: "思源黑体字阶、留白秩序与无边框排版".to_string(),
+                    attribute: 6,
+                    mtime: 1_767_100_000,
+                },
+            ],
+            followers: vec![
+                RelationUserItem {
+                    mid: 8800_1122,
+                    uname: "开源贡献者".to_string(),
+                    face: String::new(),
+                    sign: "Rust 与 Zig 跨平台开发爱好者".to_string(),
+                    attribute: 0,
+                    mtime: 1_767_210_000,
+                },
+            ],
+            blacks: vec![],
+        }
+    }
+}
+
+impl RelationsState {
+    pub fn active_list(&self) -> &[RelationUserItem] {
+        match self.tab {
+            RelationTab::Following => &self.followings,
+            RelationTab::Followers => &self.followers,
+            RelationTab::Blacks => &self.blacks,
+        }
+    }
+}
+
 pub struct AppState {
     pub active_pivot: RootPivot,
     pub overlay: OverlayPage,
@@ -1546,6 +1680,10 @@ pub struct AppState {
     pub live: LiveState,
     pub plugins: PluginCenterState,
     pub space: SpaceState,
+    pub watchlater: WatchLaterState,
+    pub relations: RelationsState,
+    pub sponsor_block_enabled: bool,
+    pub ai_summary_enabled: bool,
     pub library: LibraryState,
     pub soft_suspend: SoftSuspendUi,
     pub preview_page: PreviewPage,
@@ -1600,6 +1738,10 @@ impl Default for AppState {
             live: LiveState::default(),
             plugins: PluginCenterState::default(),
             space: SpaceState::default(),
+            watchlater: WatchLaterState::default(),
+            relations: RelationsState::default(),
+            sponsor_block_enabled: true,
+            ai_summary_enabled: true,
             library: {
                 let history = fallback_history();
                 let bangumi = fallback_bangumi();

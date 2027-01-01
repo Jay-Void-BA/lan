@@ -1,6 +1,6 @@
 [package]
 name = "lan-app"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
 license = "GPL-3.0-only"
 
@@ -10,7 +10,7 @@ product_name = "岚"
 
 [package.metadata.makepad.android]
 min_sdk_version = 26
-version_code = 1
+version_code = 100
 
 [package.metadata.makepad.ios]
 info_plist = "ios/Info.plist"

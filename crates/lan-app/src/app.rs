@@ -36,7 +36,7 @@ use crate::state::{
     parse_preview_window_size, strip_middle_dots, truncate_display_width, CachedCoverTextures,
     DanmakuOverlayLine, LibrarySegment, LoginMethod, OverlayPage, PlayerHudKind, PlayerL2Tab,
     PlayerSheet, PlayerTab, PluginViewItem, PreviewConfig, PreviewPage, QrScanMode, RootPivot,
-    SettingsPage, SpaceTab, UiIntent, ASPECT_OPTIONS, CODEC_OPTIONS, DM_AREA_OPTIONS,
+    SettingsPage, SpaceTab, UiIntent, RelationTab, ASPECT_OPTIONS, CODEC_OPTIONS, DM_AREA_OPTIONS,
     DM_AREA_RATIOS, DM_FONT_OPTIONS, DM_FONT_PX, DM_OPACITY_OPTIONS, DM_SWATCH_HEX,
     QUALITY_OPTIONS, SPEED_OPTIONS, SUBTITLE_OPTIONS, TIMER_OPTIONS,
 };
@@ -347,6 +347,20 @@ impl App {
                 self.sync_space_ui(cx);
                 self.sync_navigation(cx);
                 self.set_turnstile_state(cx, ids!(space_turnstile), preview.turnstile_deg, true);
+            }
+            PreviewPage::WatchLater => {
+                self.state.active_pivot = RootPivot::Profile;
+                self.state.overlay = OverlayPage::WatchLater;
+                self.sync_watchlater_ui(cx);
+                self.sync_navigation(cx);
+                self.set_turnstile_state(cx, ids!(watchlater_turnstile), preview.turnstile_deg, true);
+            }
+            PreviewPage::Relations => {
+                self.state.active_pivot = RootPivot::Profile;
+                self.state.overlay = OverlayPage::Relations;
+                self.sync_relations_ui(cx);
+                self.sync_navigation(cx);
+                self.set_turnstile_state(cx, ids!(relations_turnstile), preview.turnstile_deg, true);
             }
             PreviewPage::ColdLaunch => {
                 self.state.active_pivot = RootPivot::Discover;
@@ -1617,6 +1631,14 @@ impl App {
                 self.handle_space_hits(cx, event);
                 return;
             }
+            OverlayPage::WatchLater => {
+                self.handle_watchlater_hits(cx, event);
+                return;
+            }
+            OverlayPage::Relations => {
+                self.handle_relations_hits(cx, event);
+                return;
+            }
             OverlayPage::None => {}
         }
 
@@ -1708,7 +1730,11 @@ impl App {
                 self.handle_library_hits(cx, event);
             }
             RootPivot::Profile => {
-                if self.tapped(cx, event, ids!(profile_messages_row)) {
+                if self.tapped(cx, event, ids!(profile_watchlater_row)) {
+                    self.open_watchlater(cx);
+                } else if self.tapped(cx, event, ids!(profile_relations_row)) {
+                    self.open_relations(cx);
+                } else if self.tapped(cx, event, ids!(profile_messages_row)) {
                     self.open_messages(cx);
                 } else if self.tapped(cx, event, ids!(profile_plugins_row)) {
                     self.open_plugins(cx);
@@ -2072,7 +2098,13 @@ impl App {
             self.sync_player_sheets_ui(cx);
             self.ui.redraw(cx);
         } else if self.tapped(cx, event, ids!(p_act_share)) {
-            self.show_toast(cx, "已复制视频链接");
+            let (bvid, title) = match (&self.state.player.detail, &self.state.player.active_card) {
+                (Some(d), _) => (d.bvid.as_str(), d.title.as_str()),
+                (None, Some(c)) => (c.bvid.as_str(), c.title.as_str()),
+                (None, None) => ("BV1LanDemo", "岚客户端"),
+            };
+            let text = bili_core::format_bv_share_text(bvid, title);
+            self.show_toast(cx, &format!("已生成分享链接: {}", truncate_display_width(&text, 34)));
         } else if self.tapped(cx, event, ids!(c_sort_hot)) {
             self.switch_comment_sort(cx, CommentSortMode::Hot);
         } else if self.tapped(cx, event, ids!(c_sort_time)) {
@@ -2628,6 +2660,8 @@ impl App {
                 | OverlayPage::LiveRoom
                 | OverlayPage::Plugins
                 | OverlayPage::Space
+                | OverlayPage::WatchLater
+                | OverlayPage::Relations
                 | OverlayPage::Player
                 | OverlayPage::Settings
         ) {
@@ -3027,6 +3061,28 @@ impl App {
                     ts.start_exit(cx);
                 }
             }
+            OverlayPage::WatchLater => {
+                self.set_root_receded(cx, false);
+                if let Some(mut ts) = self
+                    .ui
+                    .widget(cx, ids!(watchlater_turnstile))
+                    .borrow_mut::<TurnstileView>()
+                {
+                    ts.set_reduce_motion(reduce);
+                    ts.start_exit(cx);
+                }
+            }
+            OverlayPage::Relations => {
+                self.set_root_receded(cx, false);
+                if let Some(mut ts) = self
+                    .ui
+                    .widget(cx, ids!(relations_turnstile))
+                    .borrow_mut::<TurnstileView>()
+                {
+                    ts.set_reduce_motion(reduce);
+                    ts.start_exit(cx);
+                }
+            }
             _ => {}
         }
         self.sync_navigation(cx);
@@ -3068,6 +3124,8 @@ impl App {
             ids!(live_safe_top),
             ids!(plugins_safe_top),
             ids!(space_safe_top),
+            ids!(watchlater_safe_top),
+            ids!(relations_safe_top),
         ] {
             let mut v = self.ui.view(cx, id);
             script_apply_eval!(cx, v, { height: #(top) });
@@ -3089,6 +3147,8 @@ impl App {
             ids!(live_safe_bottom),
             ids!(plugins_safe_bottom),
             ids!(space_safe_bottom),
+            ids!(watchlater_safe_bottom),
+            ids!(relations_safe_bottom),
         ] {
             let mut v = self.ui.view(cx, id);
             script_apply_eval!(cx, v, { height: #(self.state.safe_bottom) });
@@ -3264,6 +3324,16 @@ impl App {
         if self.state.overlay != OverlayPage::Space {
             self.ui
                 .widget(cx, ids!(space_turnstile))
+                .set_visible(cx, false);
+        }
+        if self.state.overlay != OverlayPage::WatchLater {
+            self.ui
+                .widget(cx, ids!(watchlater_turnstile))
+                .set_visible(cx, false);
+        }
+        if self.state.overlay != OverlayPage::Relations {
+            self.ui
+                .widget(cx, ids!(relations_turnstile))
                 .set_visible(cx, false);
         }
 
@@ -4674,6 +4744,30 @@ impl App {
                     !self.state.settings_model.bt_disconnect_soft_suspend;
                 self.audio_queue
                     .set_soft_suspend_enabled(self.state.settings_model.bt_disconnect_soft_suspend);
+            } else if self.tapped(cx, event, ids!(dev_row_sponsor)) {
+                self.state.sponsor_block_enabled = !self.state.sponsor_block_enabled;
+                self.show_toast(
+                    cx,
+                    if self.state.sponsor_block_enabled {
+                        "SponsorBlock 已开启"
+                    } else {
+                        "SponsorBlock 已关闭"
+                    },
+                );
+            } else if self.tapped(cx, event, ids!(dev_row_ai)) {
+                self.state.ai_summary_enabled = !self.state.ai_summary_enabled;
+                self.show_toast(
+                    cx,
+                    if self.state.ai_summary_enabled {
+                        "AI 视频总结已开启"
+                    } else {
+                        "AI 视频总结已关闭"
+                    },
+                );
+            } else if self.tapped(cx, event, ids!(dev_row_dlna)) {
+                let pkt = bili_core::build_ssdp_msearch_packet();
+                self.show_toast(cx, &format!("SSDP 发现帧已就绪 ({} B)", pkt.len()));
+                return;
             } else if self.tapped(cx, event, ids!(dev_save_btn)) {
                 let path = std::env::temp_dir().join("lan-settings.json");
                 let _ = SettingsStore::save(&path, &self.state.settings_model);
@@ -4698,6 +4792,8 @@ impl App {
                 ids!(live_turnstile),
                 ids!(plugins_turnstile),
                 ids!(space_turnstile),
+                ids!(watchlater_turnstile),
+                ids!(relations_turnstile),
             ] {
                 if let Some(mut ts) = self.ui.widget(cx, id).borrow_mut::<TurnstileView>() {
                     ts.set_reduce_motion(reduce);
@@ -4797,6 +4893,10 @@ impl App {
             t_bt,
             self.state.settings_model.bt_disconnect_soft_suspend,
         );
+        let t_sp = self.ui.view(cx, ids!(dev_toggle_sponsor));
+        set_wp_toggle_visual(cx, t_sp, self.state.sponsor_block_enabled);
+        let t_ai = self.ui.view(cx, ids!(dev_toggle_ai));
+        set_wp_toggle_visual(cx, t_ai, self.state.ai_summary_enabled);
         self.ui
             .label(cx, ids!(dev_zig_status))
             .set_text(cx, &self.state.zig_status_text);
@@ -6586,6 +6686,224 @@ impl App {
                 self.ui
                     .label(cx, r.3)
                     .set_text(cx, &strip_middle_dots(&item.desc));
+            } else {
+                self.ui.view(cx, r.0).set_visible(cx, false);
+            }
+        }
+    }
+
+    // ==================== SLICE 8: 稍后再看 (WATCH LATER) ====================
+    fn open_watchlater(&mut self, cx: &mut Cx) {
+        self.state.overlay = OverlayPage::WatchLater;
+        self.sync_watchlater_ui(cx);
+        self.sync_navigation(cx);
+        self.set_root_receded(cx, true);
+        let reduce = !self.state.settings.turnstile_3d;
+        if let Some(mut ts) = self
+            .ui
+            .widget(cx, ids!(watchlater_turnstile))
+            .borrow_mut::<TurnstileView>()
+        {
+            ts.set_reduce_motion(reduce);
+            ts.start_enter(cx);
+        }
+        self.ui.redraw(cx);
+    }
+
+    fn handle_watchlater_hits(&mut self, cx: &mut Cx, event: &Event) {
+        if self.tapped(cx, event, ids!(wl_back_btn)) {
+            self.close_overlay(cx);
+        } else if self.tapped(cx, event, ids!(wl_clear_btn)) {
+            self.state.watchlater.items.clear();
+            self.sync_watchlater_ui(cx);
+            self.show_toast(cx, "已清空稍后再看");
+        } else {
+            let del_ids = [ids!(wl_del_0), ids!(wl_del_1), ids!(wl_del_2)];
+            let row_ids = [ids!(wl_row_0), ids!(wl_row_1), ids!(wl_row_2)];
+            for i in 0..3 {
+                if self.tapped(cx, event, del_ids[i]) {
+                    if i < self.state.watchlater.items.len() {
+                        self.state.watchlater.items.remove(i);
+                        self.sync_watchlater_ui(cx);
+                        self.show_toast(cx, "已移出队列");
+                    }
+                    return;
+                }
+                if self.tapped(cx, event, row_ids[i]) {
+                    if let Some(item) = self.state.watchlater.items.get(i).cloned() {
+                        let mut card = fallback_preview_card();
+                        card.id = item.bvid.clone();
+                        card.bvid = item.bvid;
+                        card.aid = item.aid;
+                        card.cid = item.cid;
+                        card.title = item.title;
+                        card.up_name = item.owner_name;
+                        card.up_mid = item.owner_mid;
+                        card.duration_secs = item.duration_secs;
+                        card.cover_url = seed_video_key(i % SEED_VIDEO_COUNT);
+                        self.open_player(cx, card);
+                    }
+                    return;
+                }
+            }
+        }
+    }
+
+    fn sync_watchlater_ui(&mut self, cx: &mut Cx) {
+        let empty = self.state.watchlater.items.is_empty();
+        self.ui
+            .view(cx, ids!(wl_empty_label))
+            .set_visible(cx, empty);
+        let rows = [
+            (
+                ids!(wl_row_0),
+                ids!(wl_dur_0),
+                ids!(wl_title_0),
+                ids!(wl_meta_0),
+            ),
+            (
+                ids!(wl_row_1),
+                ids!(wl_dur_1),
+                ids!(wl_title_1),
+                ids!(wl_meta_1),
+            ),
+            (
+                ids!(wl_row_2),
+                ids!(wl_dur_2),
+                ids!(wl_title_2),
+                ids!(wl_meta_2),
+            ),
+        ];
+        for (i, r) in rows.into_iter().enumerate() {
+            if let Some(item) = self.state.watchlater.items.get(i) {
+                self.ui.view(cx, r.0).set_visible(cx, true);
+                self.ui
+                    .label(cx, r.1)
+                    .set_text(cx, &format_duration(item.duration_secs));
+                self.ui
+                    .label(cx, r.2)
+                    .set_text(cx, &strip_middle_dots(&item.title));
+                self.ui.label(cx, r.3).set_text(
+                    cx,
+                    &format!("{}  {} 播放", item.owner_name, format_count_cn(item.view)),
+                );
+            } else {
+                self.ui.view(cx, r.0).set_visible(cx, false);
+            }
+        }
+    }
+
+    // ==================== SLICE 8: 关注与粉丝 (RELATIONS) ====================
+    fn open_relations(&mut self, cx: &mut Cx) {
+        self.state.overlay = OverlayPage::Relations;
+        self.sync_relations_ui(cx);
+        self.sync_navigation(cx);
+        self.set_root_receded(cx, true);
+        let reduce = !self.state.settings.turnstile_3d;
+        if let Some(mut ts) = self
+            .ui
+            .widget(cx, ids!(relations_turnstile))
+            .borrow_mut::<TurnstileView>()
+        {
+            ts.set_reduce_motion(reduce);
+            ts.start_enter(cx);
+        }
+        self.ui.redraw(cx);
+    }
+
+    fn handle_relations_hits(&mut self, cx: &mut Cx, event: &Event) {
+        if self.tapped(cx, event, ids!(rel_back_btn)) {
+            self.close_overlay(cx);
+        } else if self.tapped(cx, event, ids!(rel_tab_following)) {
+            self.state.relations.tab = RelationTab::Following;
+            self.sync_relations_ui(cx);
+            self.ui.redraw(cx);
+        } else if self.tapped(cx, event, ids!(rel_tab_followers)) {
+            self.state.relations.tab = RelationTab::Followers;
+            self.sync_relations_ui(cx);
+            self.ui.redraw(cx);
+        } else if self.tapped(cx, event, ids!(rel_tab_blacks)) {
+            self.state.relations.tab = RelationTab::Blacks;
+            self.sync_relations_ui(cx);
+            self.ui.redraw(cx);
+        } else {
+            let row_ids = [ids!(rel_row_0), ids!(rel_row_1), ids!(rel_row_2)];
+            for (i, id) in row_ids.into_iter().enumerate() {
+                if self.tapped(cx, event, id) {
+                    if let Some(user) = self.state.relations.active_list().get(i).cloned() {
+                        self.open_space(cx, user.mid, &user.uname);
+                    }
+                    return;
+                }
+            }
+        }
+    }
+
+    fn sync_relations_ui(&mut self, cx: &mut Cx) {
+        let tab = self.state.relations.tab;
+        for (t, on_id, off_id, bar_id) in [
+            (
+                RelationTab::Following,
+                ids!(rel_tab_following_on),
+                ids!(rel_tab_following_off),
+                ids!(rel_tab_following_bar),
+            ),
+            (
+                RelationTab::Followers,
+                ids!(rel_tab_followers_on),
+                ids!(rel_tab_followers_off),
+                ids!(rel_tab_followers_bar),
+            ),
+            (
+                RelationTab::Blacks,
+                ids!(rel_tab_blacks_on),
+                ids!(rel_tab_blacks_off),
+                ids!(rel_tab_blacks_bar),
+            ),
+        ] {
+            let on = tab == t;
+            self.ui.view(cx, on_id).set_visible(cx, on);
+            self.ui.view(cx, off_id).set_visible(cx, !on);
+            self.ui.view(cx, bar_id).set_visible(cx, on);
+        }
+        let items = self.state.relations.active_list();
+        self.ui
+            .view(cx, ids!(rel_empty_label))
+            .set_visible(cx, items.is_empty());
+        let rows = [
+            (
+                ids!(rel_row_0),
+                ids!(rel_init_0),
+                ids!(rel_name_0),
+                ids!(rel_sign_0),
+            ),
+            (
+                ids!(rel_row_1),
+                ids!(rel_init_1),
+                ids!(rel_name_1),
+                ids!(rel_sign_1),
+            ),
+            (
+                ids!(rel_row_2),
+                ids!(rel_init_2),
+                ids!(rel_name_2),
+                ids!(rel_sign_2),
+            ),
+        ];
+        for (i, r) in rows.into_iter().enumerate() {
+            if let Some(u) = items.get(i) {
+                self.ui.view(cx, r.0).set_visible(cx, true);
+                let init = u
+                    .uname
+                    .chars()
+                    .next()
+                    .map(|c| c.to_string())
+                    .unwrap_or_else(|| "U".to_string());
+                self.ui.label(cx, r.1).set_text(cx, &init);
+                self.ui.label(cx, r.2).set_text(cx, &u.uname);
+                self.ui
+                    .label(cx, r.3)
+                    .set_text(cx, &strip_middle_dots(&u.sign));
             } else {
                 self.ui.view(cx, r.0).set_visible(cx, false);
             }

@@ -15,6 +15,7 @@
 
     <application
         android:label="{label}"
+        android:icon="@mipmap/ic_launcher"
         android:debuggable="{debuggable}"
         android:hardwareAccelerated="true"
         android:largeHeap="true"

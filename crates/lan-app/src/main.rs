@@ -1076,6 +1076,66 @@ script_mod! {
                                                 flow: Down
                                                 spacing: 22
 
+                                                profile_watchlater_row := SolidView {
+                                                    width: Fill
+                                                    height: Fit
+                                                    flow: Down
+                                                    spacing: 4
+                                                    padding: Inset { left: 0 right: 0 top: 2 bottom: 2 }
+                                                    show_bg: true
+                                                    new_batch: true
+                                                    draw_bg.color: #x00000000
+
+                                                    Label {
+                                                        width: Fit
+                                                        height: Fit
+                                                        draw_text +: {
+                                                            color: #xFFFFFF
+                                                            text_style: mod.themes.lan_font_light { font_size: 22.0 line_spacing: 1.2 }
+                                                        }
+                                                        text: "稍后再看"
+                                                    }
+                                                    Label {
+                                                        width: Fill
+                                                        height: Fit
+                                                        draw_text +: {
+                                                            color: #x7A808A
+                                                            text_style: mod.themes.lan_font_regular { font_size: 12.0 }
+                                                        }
+                                                        text: "跨设备待播队列，支持一键移除与清空"
+                                                    }
+                                                }
+
+                                                profile_relations_row := SolidView {
+                                                    width: Fill
+                                                    height: Fit
+                                                    flow: Down
+                                                    spacing: 4
+                                                    padding: Inset { left: 0 right: 0 top: 2 bottom: 2 }
+                                                    show_bg: true
+                                                    new_batch: true
+                                                    draw_bg.color: #x00000000
+
+                                                    Label {
+                                                        width: Fit
+                                                        height: Fit
+                                                        draw_text +: {
+                                                            color: #xFFFFFF
+                                                            text_style: mod.themes.lan_font_light { font_size: 22.0 line_spacing: 1.2 }
+                                                        }
+                                                        text: "关注与粉丝"
+                                                    }
+                                                    Label {
+                                                        width: Fill
+                                                        height: Fit
+                                                        draw_text +: {
+                                                            color: #x7A808A
+                                                            text_style: mod.themes.lan_font_regular { font_size: 12.0 }
+                                                        }
+                                                        text: "管理关注、粉丝与黑名单，直达 UP 主页"
+                                                    }
+                                                }
+
                                                 profile_messages_row := SolidView {
                                                     width: Fill
                                                     height: Fit
@@ -2007,6 +2067,34 @@ script_mod! {
                                         }
                                         dev_sha256_label := Label { width: Fit height: Fit align: Align { x: 1.0 y: 0.5 } padding: Inset { left: 0 right: 8 top: 0 bottom: 0 } draw_text +: { color: #x38BDF8 text_style: mod.themes.lan_font_regular { font_size: 11.5 } } text: "SHA-256 隔离" }
                                     }
+
+                                    Label { width: Fit height: Fit margin: Inset { top: 18 bottom: 8 left: 0 right: 0 } draw_text +: { color: #x1BA1E2 text_style: mod.themes.lan_font_medium { font_size: 12.0 } } text: "进阶能力（Slices 9-10）" }
+
+                                    dev_row_sponsor := SolidView { width: Fill height: Fit flow: Right align: Align { x: 0.0 y: 0.5 } spacing: 16 show_bg: true new_batch: true draw_bg.color: #x00000000 padding: Inset { left: 0 right: 0 top: 4 bottom: 4 }
+                                        View { width: Fill height: Fit flow: Down spacing: 3
+                                            Label { width: Fit height: Fit draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_light { font_size: 15.0 } } text: "SponsorBlock 跳过片段" }
+                                            Label { width: Fill height: Fit draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 12.0 } } text: "自动标记恰饭、推广与片头片尾时间段" }
+                                        }
+                                        dev_toggle_sponsor := mod.widgets.WpToggle {}
+                                    }
+
+                                    dev_row_ai := SolidView { width: Fill height: Fit flow: Right align: Align { x: 0.0 y: 0.5 } spacing: 16 show_bg: true new_batch: true draw_bg.color: #x00000000 padding: Inset { left: 0 right: 0 top: 4 bottom: 4 }
+                                        View { width: Fill height: Fit flow: Down spacing: 3
+                                            Label { width: Fit height: Fit draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_light { font_size: 15.0 } } text: "AI 视频总结" }
+                                            Label { width: Fill height: Fit draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 12.0 } } text: "读取官方 AI 摘要与章节要点" }
+                                        }
+                                        dev_toggle_ai := mod.widgets.WpToggle {}
+                                    }
+
+                                    dev_row_dlna := SolidView { width: Fill height: Fit flow: Right align: Align { x: 0.0 y: 0.5 } spacing: 16 show_bg: true new_batch: true draw_bg.color: #x00000000 padding: Inset { left: 0 right: 0 top: 6 bottom: 6 }
+                                        View { width: Fill height: Fit flow: Down spacing: 3
+                                            Label { width: Fit height: Fit draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_light { font_size: 15.0 } } text: "DLNA 投屏发现与 WebDAV" }
+                                            Label { width: Fill height: Fit draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 12.0 } } text: "SSDP 局域网发现  AES-256-GCM LANBK1 备份" }
+                                        }
+                                        Label { width: Fit height: Fit padding: Inset { left: 0 right: 6 top: 0 bottom: 0 } draw_text +: { color: #x1BA1E2 text_style: mod.themes.lan_font_regular { font_size: 11.5 } } text: "探测" }
+                                    }
+
+                                    Label { width: Fill height: Fit margin: Inset { top: 4 bottom: 4 left: 0 right: 0 } draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 11.5 line_spacing: 1.3 } } text: "Anime4K 着色预设、手柄按键映射、PiP 与直播 WS 30s 心跳已就绪（Android/iOS 原生能力）" }
 
                                     dev_save_btn := SolidView { width: Fit height: 34 align: Align { x: 0.0 y: 0.5 } padding: Inset { left: 0 right: 12 top: 0 bottom: 0 } show_bg: true new_batch: true draw_bg.color: #x00000000 margin: Inset { top: 10 left: 0 right: 0 bottom: 0 }
                                         Label { width: Fit height: Fit draw_text +: { color: #x1BA1E2 text_style: mod.themes.lan_font_medium { font_size: 13.5 } } text: "保存开发者设置" }
@@ -4983,6 +5071,211 @@ script_mod! {
                             }
 
                             space_safe_bottom := View { width: Fill height: 0 }
+                        }
+                    }
+
+                    // ==================== SLICE 8: 稍后再看 (WATCH LATER) ====================
+                    watchlater_turnstile := mod.widgets.TurnstileView {
+                        visible: false
+
+                        watchlater_overlay := SolidView {
+                            width: Fill height: Fill flow: Down
+                            show_bg: true new_batch: true draw_bg.color: #x000000
+
+                            watchlater_safe_top := View { width: Fill height: 0 }
+
+                            View {
+                                width: Fill height: 52 flow: Right align: Align { x: 0.0 y: 0.5 }
+                                padding: Inset { left: 4 right: 16 top: 0 bottom: 0 } spacing: 4
+
+                                wl_back_btn := SolidView {
+                                    width: 44 height: 44 align: Align { x: 0.5 y: 0.5 }
+                                    show_bg: true draw_bg.color: #x00000000
+                                    mod.widgets.IconBack {}
+                                }
+
+                                Label {
+                                    width: Fill height: Fit
+                                    padding: Inset { left: 0 right: 0 top: 0 bottom: 0 }
+                                    draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_extralight { font_size: 28.0 line_spacing: 1.05 } }
+                                    text: "稍后再看"
+                                }
+
+                                wl_clear_btn := SolidView {
+                                    width: Fit height: 32 padding: Inset { left: 10 right: 4 top: 0 bottom: 0 }
+                                    align: Align { x: 0.5 y: 0.5 } show_bg: true draw_bg.color: #x00000000
+                                    Label {
+                                        width: Fit height: Fit
+                                        padding: Inset { left: 0 right: 0 top: 0 bottom: 0 }
+                                        draw_text +: { color: #xE53935 text_style: mod.themes.lan_font_regular { font_size: 12.5 line_spacing: 1.05 } }
+                                        text: "清空"
+                                    }
+                                }
+                            }
+
+                            SolidView { width: Fill height: 1 show_bg: true draw_bg.color: #x1F232B }
+
+                            ScrollYView {
+                                width: Fill height: Fill flow: Down
+                                View {
+                                    width: Fill height: Fit flow: Down
+                                    padding: Inset { left: 18 right: 18 top: 14 bottom: 24 } spacing: 16
+
+                                    wl_empty_label := Label {
+                                        width: Fill height: Fit visible: false
+                                        padding: Inset { left: 0 right: 0 top: 24 bottom: 0 }
+                                        draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.5 line_spacing: 1.3 } }
+                                        text: "稍后再看队列为空"
+                                    }
+
+                                    wl_row_0 := SolidView {
+                                        width: Fill height: Fit flow: Right align: Align { x: 0.0 y: 0.5 } spacing: 12 show_bg: true draw_bg.color: #x00000000
+                                        SolidView { width: 96 height: 56 align: Align { x: 1.0 y: 1.0 } padding: Inset { right: 4 bottom: 4 left: 0 top: 0 } show_bg: true new_batch: true draw_bg.color: #x101318
+                                            wl_dur_0 := Label { width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_regular { font_size: 10.5 line_spacing: 1.05 } } text: "" }
+                                        }
+                                        View { width: Fill height: Fit flow: Down spacing: 3
+                                            wl_title_0 := Label { width: Fill height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_regular { font_size: 13.5 line_spacing: 1.25 } } text: "" }
+                                            wl_meta_0 := Label { width: Fill height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 11.5 line_spacing: 1.05 } } text: "" }
+                                        }
+                                        wl_del_0 := SolidView { width: 32 height: 32 align: Align { x: 0.5 y: 0.5 } show_bg: true draw_bg.color: #x00000000 mod.widgets.IconCloseX {} }
+                                    }
+
+                                    wl_row_1 := SolidView {
+                                        width: Fill height: Fit flow: Right align: Align { x: 0.0 y: 0.5 } spacing: 12 show_bg: true draw_bg.color: #x00000000
+                                        SolidView { width: 96 height: 56 align: Align { x: 1.0 y: 1.0 } padding: Inset { right: 4 bottom: 4 left: 0 top: 0 } show_bg: true new_batch: true draw_bg.color: #x101318
+                                            wl_dur_1 := Label { width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_regular { font_size: 10.5 line_spacing: 1.05 } } text: "" }
+                                        }
+                                        View { width: Fill height: Fit flow: Down spacing: 3
+                                            wl_title_1 := Label { width: Fill height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_regular { font_size: 13.5 line_spacing: 1.25 } } text: "" }
+                                            wl_meta_1 := Label { width: Fill height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 11.5 line_spacing: 1.05 } } text: "" }
+                                        }
+                                        wl_del_1 := SolidView { width: 32 height: 32 align: Align { x: 0.5 y: 0.5 } show_bg: true draw_bg.color: #x00000000 mod.widgets.IconCloseX {} }
+                                    }
+
+                                    wl_row_2 := SolidView {
+                                        width: Fill height: Fit flow: Right align: Align { x: 0.0 y: 0.5 } spacing: 12 show_bg: true draw_bg.color: #x00000000
+                                        SolidView { width: 96 height: 56 align: Align { x: 1.0 y: 1.0 } padding: Inset { right: 4 bottom: 4 left: 0 top: 0 } show_bg: true new_batch: true draw_bg.color: #x101318
+                                            wl_dur_2 := Label { width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_regular { font_size: 10.5 line_spacing: 1.05 } } text: "" }
+                                        }
+                                        View { width: Fill height: Fit flow: Down spacing: 3
+                                            wl_title_2 := Label { width: Fill height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_regular { font_size: 13.5 line_spacing: 1.25 } } text: "" }
+                                            wl_meta_2 := Label { width: Fill height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 11.5 line_spacing: 1.05 } } text: "" }
+                                        }
+                                        wl_del_2 := SolidView { width: 32 height: 32 align: Align { x: 0.5 y: 0.5 } show_bg: true draw_bg.color: #x00000000 mod.widgets.IconCloseX {} }
+                                    }
+                                }
+                            }
+
+                            watchlater_safe_bottom := View { width: Fill height: 0 }
+                        }
+                    }
+
+                    // ==================== SLICE 8: 关注与粉丝 (RELATIONS) ====================
+                    relations_turnstile := mod.widgets.TurnstileView {
+                        visible: false
+
+                        relations_overlay := SolidView {
+                            width: Fill height: Fill flow: Down
+                            show_bg: true new_batch: true draw_bg.color: #x000000
+
+                            relations_safe_top := View { width: Fill height: 0 }
+
+                            View {
+                                width: Fill height: 52 flow: Right align: Align { x: 0.0 y: 0.5 }
+                                padding: Inset { left: 4 right: 16 top: 0 bottom: 0 } spacing: 4
+
+                                rel_back_btn := SolidView {
+                                    width: 44 height: 44 align: Align { x: 0.5 y: 0.5 }
+                                    show_bg: true draw_bg.color: #x00000000
+                                    mod.widgets.IconBack {}
+                                }
+
+                                Label {
+                                    width: Fill height: Fit
+                                    padding: Inset { left: 0 right: 0 top: 0 bottom: 0 }
+                                    draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_extralight { font_size: 28.0 line_spacing: 1.05 } }
+                                    text: "关注与粉丝"
+                                }
+                            }
+
+                            View {
+                                width: Fill height: 36 flow: Right align: Align { x: 0.0 y: 1.0 } spacing: 24
+                                padding: Inset { left: 18 right: 18 top: 0 bottom: 0 }
+
+                                rel_tab_following := SolidView {
+                                    width: Fit height: 34 flow: Down align: Align { x: 0.5 y: 1.0 } spacing: 5 show_bg: true draw_bg.color: #x00000000
+                                    rel_tab_following_on := View { width: Fit height: Fit Label { width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 14.0 line_spacing: 1.05 } } text: "关注" } }
+                                    rel_tab_following_off := View { width: Fit height: Fit visible: false Label { width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #x757B86 text_style: mod.themes.lan_font_regular { font_size: 14.0 line_spacing: 1.05 } } text: "关注" } }
+                                    View { width: 28 height: 2.5 rel_tab_following_bar := SolidView { width: 28 height: 2.5 show_bg: true draw_bg.color: #x1BA1E2 } }
+                                }
+                                rel_tab_followers := SolidView {
+                                    width: Fit height: 34 flow: Down align: Align { x: 0.5 y: 1.0 } spacing: 5 show_bg: true draw_bg.color: #x00000000
+                                    rel_tab_followers_on := View { width: Fit height: Fit visible: false Label { width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 14.0 line_spacing: 1.05 } } text: "粉丝" } }
+                                    rel_tab_followers_off := View { width: Fit height: Fit Label { width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #x757B86 text_style: mod.themes.lan_font_regular { font_size: 14.0 line_spacing: 1.05 } } text: "粉丝" } }
+                                    View { width: 28 height: 2.5 rel_tab_followers_bar := SolidView { width: 28 height: 2.5 visible: false show_bg: true draw_bg.color: #x1BA1E2 } }
+                                }
+                                rel_tab_blacks := SolidView {
+                                    width: Fit height: 34 flow: Down align: Align { x: 0.5 y: 1.0 } spacing: 5 show_bg: true draw_bg.color: #x00000000
+                                    rel_tab_blacks_on := View { width: Fit height: Fit visible: false Label { width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_medium { font_size: 14.0 line_spacing: 1.05 } } text: "黑名单" } }
+                                    rel_tab_blacks_off := View { width: Fit height: Fit Label { width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #x757B86 text_style: mod.themes.lan_font_regular { font_size: 14.0 line_spacing: 1.05 } } text: "黑名单" } }
+                                    View { width: 28 height: 2.5 rel_tab_blacks_bar := SolidView { width: 28 height: 2.5 visible: false show_bg: true draw_bg.color: #x1BA1E2 } }
+                                }
+                            }
+
+                            SolidView { width: Fill height: 1 show_bg: true draw_bg.color: #x1F232B }
+
+                            ScrollYView {
+                                width: Fill height: Fill flow: Down
+                                View {
+                                    width: Fill height: Fit flow: Down
+                                    padding: Inset { left: 18 right: 18 top: 14 bottom: 24 } spacing: 16
+
+                                    rel_empty_label := Label {
+                                        width: Fill height: Fit visible: false
+                                        padding: Inset { left: 0 right: 0 top: 24 bottom: 0 }
+                                        draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 13.5 line_spacing: 1.3 } }
+                                        text: "暂无记录"
+                                    }
+
+                                    rel_row_0 := SolidView {
+                                        width: Fill height: Fit flow: Right align: Align { x: 0.0 y: 0.5 } spacing: 12 show_bg: true draw_bg.color: #x00000000
+                                        SolidView { width: 42 height: 42 align: Align { x: 0.5 y: 0.5 } show_bg: true new_batch: true draw_bg.color: #x0D0F13
+                                            rel_init_0 := Label { width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #x1BA1E2 text_style: mod.themes.lan_font_medium { font_size: 16.0 line_spacing: 1.05 } } text: "U" }
+                                        }
+                                        View { width: Fill height: Fit flow: Down spacing: 3
+                                            rel_name_0 := Label { width: Fill height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_regular { font_size: 15.0 line_spacing: 1.1 } } text: "" }
+                                            rel_sign_0 := Label { width: Fill height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 11.5 line_spacing: 1.2 } } text: "" }
+                                        }
+                                        Label { width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #x1BA1E2 text_style: mod.themes.lan_font_regular { font_size: 11.5 line_spacing: 1.05 } } text: "主页" }
+                                    }
+
+                                    rel_row_1 := SolidView {
+                                        width: Fill height: Fit flow: Right align: Align { x: 0.0 y: 0.5 } spacing: 12 show_bg: true draw_bg.color: #x00000000
+                                        SolidView { width: 42 height: 42 align: Align { x: 0.5 y: 0.5 } show_bg: true new_batch: true draw_bg.color: #x0D0F13
+                                            rel_init_1 := Label { width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #x1BA1E2 text_style: mod.themes.lan_font_medium { font_size: 16.0 line_spacing: 1.05 } } text: "U" }
+                                        }
+                                        View { width: Fill height: Fit flow: Down spacing: 3
+                                            rel_name_1 := Label { width: Fill height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_regular { font_size: 15.0 line_spacing: 1.1 } } text: "" }
+                                            rel_sign_1 := Label { width: Fill height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 11.5 line_spacing: 1.2 } } text: "" }
+                                        }
+                                        Label { width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #x1BA1E2 text_style: mod.themes.lan_font_regular { font_size: 11.5 line_spacing: 1.05 } } text: "主页" }
+                                    }
+
+                                    rel_row_2 := SolidView {
+                                        width: Fill height: Fit flow: Right align: Align { x: 0.0 y: 0.5 } spacing: 12 show_bg: true draw_bg.color: #x00000000
+                                        SolidView { width: 42 height: 42 align: Align { x: 0.5 y: 0.5 } show_bg: true new_batch: true draw_bg.color: #x0D0F13
+                                            rel_init_2 := Label { width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #x1BA1E2 text_style: mod.themes.lan_font_medium { font_size: 16.0 line_spacing: 1.05 } } text: "U" }
+                                        }
+                                        View { width: Fill height: Fit flow: Down spacing: 3
+                                            rel_name_2 := Label { width: Fill height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #xFFFFFF text_style: mod.themes.lan_font_regular { font_size: 15.0 line_spacing: 1.1 } } text: "" }
+                                            rel_sign_2 := Label { width: Fill height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #x7A808A text_style: mod.themes.lan_font_regular { font_size: 11.5 line_spacing: 1.2 } } text: "" }
+                                        }
+                                        Label { width: Fit height: Fit padding: Inset { left: 0 right: 0 top: 0 bottom: 0 } draw_text +: { color: #x1BA1E2 text_style: mod.themes.lan_font_regular { font_size: 11.5 line_spacing: 1.05 } } text: "主页" }
+                                    }
+                                }
+                            }
+
+                            relations_safe_bottom := View { width: Fill height: 0 }
                         }
                     }
 
