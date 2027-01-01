@@ -12,6 +12,7 @@ use bili_core::api::discover::{
 use bili_core::api::dynamic::{DynamicFeedFilter, DynamicMedia};
 use bili_core::api::message::{DmMessage, MessageFeedKind};
 use bili_core::api::player::CommentSortMode;
+use bili_core::api::space::SpaceSort;
 use bili_core::auth::QrPollState;
 use bili_core::config::AppBrandConfig;
 use bili_core::media::{AudioInterruptionReason, AudioTrack};
@@ -35,9 +36,9 @@ use crate::state::{
     parse_preview_window_size, strip_middle_dots, truncate_display_width, CachedCoverTextures,
     DanmakuOverlayLine, LibrarySegment, LoginMethod, OverlayPage, PlayerHudKind, PlayerL2Tab,
     PlayerSheet, PlayerTab, PluginViewItem, PreviewConfig, PreviewPage, QrScanMode, RootPivot,
-    SettingsPage, UiIntent, ASPECT_OPTIONS, CODEC_OPTIONS, DM_AREA_OPTIONS, DM_AREA_RATIOS,
-    DM_FONT_OPTIONS, DM_FONT_PX, DM_OPACITY_OPTIONS, DM_SWATCH_HEX, QUALITY_OPTIONS,
-    SPEED_OPTIONS, SUBTITLE_OPTIONS, TIMER_OPTIONS,
+    SettingsPage, SpaceTab, UiIntent, ASPECT_OPTIONS, CODEC_OPTIONS, DM_AREA_OPTIONS,
+    DM_AREA_RATIOS, DM_FONT_OPTIONS, DM_FONT_PX, DM_OPACITY_OPTIONS, DM_SWATCH_HEX,
+    QUALITY_OPTIONS, SPEED_OPTIONS, SUBTITLE_OPTIONS, TIMER_OPTIONS,
 };
 use crate::theme::palette;
 use crate::turnstile::{TurnstileView, LAUNCH_STAGGER_STEP_S};
@@ -338,6 +339,14 @@ impl App {
                 self.sync_plugins_ui(cx);
                 self.sync_navigation(cx);
                 self.set_turnstile_state(cx, ids!(plugins_turnstile), preview.turnstile_deg, true);
+            }
+            PreviewPage::Space => {
+                self.state.active_pivot = RootPivot::Discover;
+                self.state.overlay = OverlayPage::Space;
+                self.state.space.seed_for(1024_8096, "岚客户端实验室");
+                self.sync_space_ui(cx);
+                self.sync_navigation(cx);
+                self.set_turnstile_state(cx, ids!(space_turnstile), preview.turnstile_deg, true);
             }
             PreviewPage::ColdLaunch => {
                 self.state.active_pivot = RootPivot::Discover;
@@ -894,6 +903,213 @@ impl App {
                     self.sync_profile_ui(cx);
                     self.show_toast(cx, "已退出登录");
                 }
+                // --- Slice 7: Space live bridge events ---
+                CoreEvent::SpaceAccountInfoLoaded { mid, info } => {
+                    if self.state.space.mid == mid {
+                        self.state.space.account = Some(info);
+                        self.state.space.loading = false;
+                        self.state.space.error = None;
+                        self.sync_space_ui(cx);
+                    }
+                }
+                CoreEvent::SpaceRelationStatLoaded { mid, stat } => {
+                    if self.state.space.mid == mid {
+                        self.state.space.stat = Some(stat);
+                        self.sync_space_ui(cx);
+                    }
+                }
+                CoreEvent::SpaceArchivesLoaded { mid, sort, page } => {
+                    if self.state.space.mid == mid && self.state.space.sort == sort {
+                        self.state.space.archives = page.items;
+                        self.state.space.archive_total = page.total;
+                        self.state.space.loading = false;
+                        self.sync_space_ui(cx);
+                    }
+                }
+                CoreEvent::SpaceDynamicsLoaded { host_mid, page } => {
+                    if self.state.space.mid == host_mid {
+                        self.state.space.dynamics = page.items;
+                        self.state.space.dynamic_offset = page.offset;
+                        self.state.space.dynamic_has_more = page.has_more;
+                        self.sync_space_ui(cx);
+                    }
+                }
+                CoreEvent::SpaceSeasonsSeriesLoaded { mid, items } => {
+                    if self.state.space.mid == mid {
+                        self.state.space.seasons = items;
+                        self.sync_space_ui(cx);
+                    }
+                }
+                CoreEvent::SpaceFailed { mid, message } => {
+                    if self.state.space.mid == mid {
+                        self.state.space.loading = false;
+                        self.state.space.error = Some(message);
+                        self.sync_space_ui(cx);
+                    }
+                }
+                // --- Slice 4-6 live bridge events ---
+                CoreEvent::SearchSuggestLoaded { suggestions, .. } => {
+                    if self.state.overlay == OverlayPage::Search && !suggestions.is_empty() {
+                        self.state.search.hot_words = suggestions
+                            .into_iter()
+                            .map(|s| bili_core::api::search::HotSearchWord {
+                                keyword: s.clone(),
+                                show_name: s,
+                                is_hot: false,
+                            })
+                            .collect();
+                        self.sync_search_ui(cx);
+                    }
+                }
+                CoreEvent::DynamicPortalLoaded { items } => {
+                    if !items.is_empty() {
+                        self.state.dynamic.portal = items;
+                        self.sync_dynamic_ui(cx);
+                    }
+                }
+                CoreEvent::DynamicFeedLoaded { append, page, .. } => {
+                    if !page.items.is_empty() {
+                        if append {
+                            self.state.dynamic.cards.extend(page.items);
+                        } else {
+                            self.state.dynamic.cards = page.items;
+                        }
+                        self.sync_dynamic_ui(cx);
+                    }
+                }
+                CoreEvent::UnreadCountsLoaded { counts } => {
+                    self.state.messages.unread = counts;
+                    self.state.dynamic.unread_messages =
+                        counts.reply + counts.at + counts.like + counts.sys_msg;
+                    self.sync_profile_ui(cx);
+                    self.sync_messages_ui(cx);
+                }
+                CoreEvent::MessageFeedLoaded {
+                    kind, append, page, ..
+                } => {
+                    let target = match kind {
+                        MessageFeedKind::Reply => &mut self.state.messages.reply_items,
+                        MessageFeedKind::Like => &mut self.state.messages.like_items,
+                        MessageFeedKind::At => &mut self.state.messages.at_items,
+                    };
+                    if append {
+                        target.extend(page.items);
+                    } else {
+                        *target = page.items;
+                    }
+                    self.sync_messages_ui(cx);
+                }
+                CoreEvent::DmSessionsLoaded { sessions } => {
+                    self.state.messages.dm_sessions = sessions;
+                    self.sync_messages_ui(cx);
+                }
+                CoreEvent::DmMessagesLoaded { messages, .. } => {
+                    self.state.messages.dm_messages = messages;
+                    self.sync_dm_ui(cx);
+                }
+                CoreEvent::HistoryLoaded { append, page } => {
+                    if append {
+                        self.state.library.history.extend(page.items);
+                    } else {
+                        self.state.library.history = page.items;
+                    }
+                    self.sync_library_ui(cx);
+                }
+                CoreEvent::BangumiFollowLoaded { append, page, .. } => {
+                    if append {
+                        self.state.library.bangumi.extend(page.items);
+                    } else {
+                        self.state.library.bangumi = page.items;
+                    }
+                    self.sync_library_ui(cx);
+                }
+                CoreEvent::OgvSeasonLoaded { detail } => {
+                    self.state.library.ogv_detail = Some(detail);
+                    self.sync_library_ui(cx);
+                }
+                CoreEvent::FavMediaLoaded { append, page, .. } => {
+                    if append {
+                        self.state.library.favorites.extend(page.items);
+                    } else {
+                        self.state.library.favorites = page.items;
+                    }
+                    self.sync_library_ui(cx);
+                }
+                CoreEvent::LiveRoomInfoLoaded { info } => {
+                    self.state.live.popularity = info.online;
+                    self.state.live.room = Some(info);
+                    self.sync_live_ui(cx);
+                }
+                CoreEvent::OfflineCacheReady {
+                    entries, summary, ..
+                }
+                | CoreEvent::OfflineEntriesLoaded { entries, summary } => {
+                    self.state.library.offline = entries;
+                    self.state.library.offline_summary = summary;
+                    self.sync_library_ui(cx);
+                }
+                CoreEvent::SocialTripleCompleted { .. } => {
+                    self.show_toast(cx, "一键三连完成");
+                }
+                CoreEvent::SocialCoinCompleted { .. } => {
+                    self.show_toast(cx, "投币成功");
+                }
+                CoreEvent::SocialFavFoldersUpdated { prompt, .. } => {
+                    self.show_toast(cx, &prompt);
+                }
+                CoreEvent::SocialRelationUpdated { .. } => {
+                    self.show_toast(cx, "关系状态已更新");
+                }
+                CoreEvent::SocialReportSubmitted => {
+                    self.show_toast(cx, "举报已提交");
+                }
+                CoreEvent::AuthCaptchaRequired { challenge } => {
+                    self.state.auth.busy = false;
+                    self.state.auth.error = Some(format!(
+                        "请完成人机验证后再继续 (gt={})",
+                        challenge.gt
+                    ));
+                    self.sync_login_ui(cx);
+                }
+                CoreEvent::SafeCenterRiskRequired { .. } => {
+                    self.state.auth.busy = false;
+                    self.state.auth.error = Some("需要完成安全中心手机验证".to_string());
+                    self.sync_login_ui(cx);
+                }
+                CoreEvent::SearchSuggestFailed { .. }
+                | CoreEvent::DynamicFailed { .. }
+                | CoreEvent::SocialFailed { .. }
+                | CoreEvent::SocialLikeUpdated { .. }
+                | CoreEvent::SocialFavFoldersLoaded { .. }
+                | CoreEvent::SocialCommentPosted { .. }
+                | CoreEvent::SocialDanmakuPosted { .. }
+                | CoreEvent::MessageFailed { .. }
+                | CoreEvent::DmSent { .. }
+                | CoreEvent::HistoryItemDeleted { .. }
+                | CoreEvent::HistoryCleared
+                | CoreEvent::LibraryFailed { .. }
+                | CoreEvent::LiveDanmuInfoLoaded { .. }
+                | CoreEvent::LiveFailed { .. }
+                | CoreEvent::OfficialQrAuthorized { .. }
+                | CoreEvent::PhoneRegionsLoaded { .. }
+                | CoreEvent::SmsCodeSent { .. }
+                | CoreEvent::SafeCenterInfoLoaded { .. }
+                | CoreEvent::SafeCenterSmsSent
+                | CoreEvent::SafeCenterSmsVerified { .. }
+                | CoreEvent::TransferQrExported { .. }
+                | CoreEvent::TransferQrImported { .. }
+                | CoreEvent::AuthSessionRefreshNoop
+                | CoreEvent::OfflineEntryUpdated { .. }
+                | CoreEvent::OfflineEntryRemoved { .. }
+                | CoreEvent::OfflineCacheFailed { .. }
+                | CoreEvent::PluginHostReady { .. }
+                | CoreEvent::PluginsListed { .. }
+                | CoreEvent::PluginInstalled { .. }
+                | CoreEvent::PluginEnabledChanged { .. }
+                | CoreEvent::PluginUninstalled { .. }
+                | CoreEvent::PluginFeedFiltered { .. }
+                | CoreEvent::PluginDanmakuFiltered { .. }
+                | CoreEvent::PluginFailed { .. } => {}
             }
         }
 
@@ -1322,6 +1538,17 @@ impl App {
                 self.install_plugin_from_input(cx, &raw);
             }
         }
+        if self.state.overlay == OverlayPage::Space {
+            let sp_in = self.ui.text_input(cx, ids!(space_search_input));
+            if sp_in.changed(actions).is_some() {
+                self.state.space.keyword = sp_in.text();
+                self.sync_space_ui(cx);
+            }
+            if sp_in.returned(actions).is_some() {
+                self.state.space.keyword = sp_in.text();
+                self.request_space_archives(cx);
+            }
+        }
         if self.state.overlay == OverlayPage::Player
             && self.state.player.sheet == PlayerSheet::Composer
         {
@@ -1384,6 +1611,10 @@ impl App {
             }
             OverlayPage::Plugins => {
                 self.handle_plugins_hits(cx, event);
+                return;
+            }
+            OverlayPage::Space => {
+                self.handle_space_hits(cx, event);
                 return;
             }
             OverlayPage::None => {}
@@ -1817,6 +2048,13 @@ impl App {
                 .set_text(cx, &self.state.player.danmaku_draft);
             self.sync_player_sheets_ui(cx);
             self.ui.redraw(cx);
+        } else if self.tapped(cx, event, ids!(p_up_tap)) {
+            let (mid, name) = match (&self.state.player.detail, &self.state.player.card) {
+                (Some(d), _) => (d.up_mid, d.up_name.clone()),
+                (None, Some(c)) => (0, c.up_name.clone()),
+                (None, None) => (1024_8096, "岚客户端实验室".to_string()),
+            };
+            self.open_space(cx, mid, &name);
         } else if self.tapped(cx, event, ids!(p_follow_btn)) {
             self.state.player.followed = !self.state.player.followed;
             self.sync_player_ui(cx);
@@ -2381,7 +2619,7 @@ impl App {
             self.ui.redraw(cx);
             return true;
         }
-        // 1. Secondary overlays (Search / Login / Messages / Live / Plugins / Player / Settings).
+        // 1. Secondary overlays (Search / Login / Messages / Live / Plugins / Space / Player / Settings).
         if matches!(
             self.state.overlay,
             OverlayPage::Search
@@ -2389,6 +2627,7 @@ impl App {
                 | OverlayPage::Messages
                 | OverlayPage::LiveRoom
                 | OverlayPage::Plugins
+                | OverlayPage::Space
                 | OverlayPage::Player
                 | OverlayPage::Settings
         ) {
@@ -2777,6 +3016,17 @@ impl App {
                     ts.start_exit(cx);
                 }
             }
+            OverlayPage::Space => {
+                self.set_root_receded(cx, false);
+                if let Some(mut ts) = self
+                    .ui
+                    .widget(cx, ids!(space_turnstile))
+                    .borrow_mut::<TurnstileView>()
+                {
+                    ts.set_reduce_motion(reduce);
+                    ts.start_exit(cx);
+                }
+            }
             _ => {}
         }
         self.sync_navigation(cx);
@@ -2817,6 +3067,7 @@ impl App {
             ids!(dm_safe_top),
             ids!(live_safe_top),
             ids!(plugins_safe_top),
+            ids!(space_safe_top),
         ] {
             let mut v = self.ui.view(cx, id);
             script_apply_eval!(cx, v, { height: #(top) });
@@ -2837,6 +3088,7 @@ impl App {
             ids!(dm_safe_bottom),
             ids!(live_safe_bottom),
             ids!(plugins_safe_bottom),
+            ids!(space_safe_bottom),
         ] {
             let mut v = self.ui.view(cx, id);
             script_apply_eval!(cx, v, { height: #(self.state.safe_bottom) });
@@ -3009,6 +3261,11 @@ impl App {
                 .widget(cx, ids!(plugins_turnstile))
                 .set_visible(cx, false);
         }
+        if self.state.overlay != OverlayPage::Space {
+            self.ui
+                .widget(cx, ids!(space_turnstile))
+                .set_visible(cx, false);
+        }
 
         self.sync_search_dock_visibility(cx);
     }
@@ -3140,6 +3397,19 @@ impl App {
                     .set_text(cx, &truncate_display_width(meta.subtitle, 46));
             }
         }
+        let header_title = match page {
+            SettingsPage::Root => "设置",
+            SettingsPage::Developer => "开发者",
+            SettingsPage::Category => descriptors
+                .iter()
+                .find(|m| m.category == self.state.settings_category)
+                .map(|m| m.title)
+                .unwrap_or("设置"),
+        };
+        self.ui
+            .label(cx, ids!(settings_header_title))
+            .set_text(cx, header_title);
+
         if let Some(meta) = descriptors
             .iter()
             .find(|m| m.category == self.state.settings_category)
@@ -4427,6 +4697,7 @@ impl App {
                 ids!(dm_turnstile),
                 ids!(live_turnstile),
                 ids!(plugins_turnstile),
+                ids!(space_turnstile),
             ] {
                 if let Some(mut ts) = self.ui.widget(cx, id).borrow_mut::<TurnstileView>() {
                     ts.set_reduce_motion(reduce);
@@ -4576,7 +4847,7 @@ impl App {
                     if let Some(room_id) = up.room_id {
                         self.open_live_room(cx, room_id);
                     } else {
-                        self.show_toast(cx, &format!("已筛选 {} 的动态", up.uname));
+                        self.open_space(cx, up.mid, &up.uname);
                     }
                 }
                 return;
@@ -4602,6 +4873,12 @@ impl App {
             ids!(dyn_post_2_forward_btn),
             ids!(dyn_post_3_forward_btn),
         ];
+        let head_ids = [
+            ids!(dyn_post_0_head),
+            ids!(dyn_post_1_head),
+            ids!(dyn_post_2_head),
+            ids!(dyn_post_3_head),
+        ];
         let post_ids = [
             ids!(dyn_post_0),
             ids!(dyn_post_1),
@@ -4613,6 +4890,10 @@ impl App {
                 continue;
             };
             let card = self.state.dynamic.cards[idx].clone();
+            if self.tapped(cx, event, head_ids[slot]) {
+                self.open_space(cx, card.author.mid, &card.author.name);
+                return;
+            }
             if self.tapped(cx, event, like_ids[slot]) {
                 self.state.dynamic.toggle_like(&card.id_str);
                 self.sync_dynamic_ui(cx);
@@ -5634,6 +5915,15 @@ impl App {
     fn handle_live_hits(&mut self, cx: &mut Cx, event: &Event) {
         if self.tapped(cx, event, ids!(live_back_btn)) {
             self.close_overlay(cx);
+        } else if self.tapped(cx, event, ids!(live_up_row)) {
+            let (mid, name) = self
+                .state
+                .live
+                .room
+                .as_ref()
+                .map(|r| (r.uid, r.uname.clone()))
+                .unwrap_or_else(|| (1024_8096, "岚客户端实验室".to_string()));
+            self.open_space(cx, mid, &name);
         } else if self.tapped(cx, event, ids!(live_audio_btn)) {
             self.state.live.listening = !self.state.live.listening;
             let room_title = self
@@ -5939,6 +6229,366 @@ impl App {
             self.ui
                 .label(cx, ids!(plugin_source_label))
                 .set_text(cx, &self.state.plugins.source_text);
+        }
+    }
+
+    // ==================== SLICE 7: UP 主个人主页 (SPACE) ====================
+    fn open_space(&mut self, cx: &mut Cx, mid: u64, name: &str) {
+        self.state.space.seed_for(mid, name);
+        let resolved_mid = self.state.space.mid;
+        self.state.overlay = OverlayPage::Space;
+        self.ui
+            .text_input(cx, ids!(space_search_input))
+            .set_text(cx, "");
+        self.sync_space_ui(cx);
+        self.sync_navigation(cx);
+        self.set_root_receded(cx, true);
+        let reduce = !self.state.settings.turnstile_3d;
+        if let Some(mut ts) = self
+            .ui
+            .widget(cx, ids!(space_turnstile))
+            .borrow_mut::<TurnstileView>()
+        {
+            ts.set_reduce_motion(reduce);
+            ts.start_enter(cx);
+        }
+        if let Some(bridge) = &self.bridge {
+            self.state.space.loading = true;
+            bridge.send(CoreCommand::LoadSpaceAccountInfo { mid: resolved_mid });
+            bridge.send(CoreCommand::LoadSpaceRelationStat { mid: resolved_mid });
+            bridge.send(CoreCommand::LoadSpaceArchives {
+                mid: resolved_mid,
+                sort: self.state.space.sort,
+                keyword: None,
+                pn: 1,
+                ps: 20,
+            });
+            bridge.send(CoreCommand::LoadSpaceDynamics {
+                host_mid: resolved_mid,
+                offset: None,
+            });
+            bridge.send(CoreCommand::LoadSpaceSeasonsSeries {
+                mid: resolved_mid,
+                page_num: 1,
+                page_size: 20,
+            });
+        }
+        self.ui.redraw(cx);
+    }
+
+    fn request_space_archives(&mut self, cx: &mut Cx) {
+        let kw = self.state.space.keyword.trim().to_string();
+        if let Some(bridge) = &self.bridge {
+            bridge.send(CoreCommand::LoadSpaceArchives {
+                mid: self.state.space.mid,
+                sort: self.state.space.sort,
+                keyword: if kw.is_empty() { None } else { Some(kw) },
+                pn: 1,
+                ps: 20,
+            });
+        }
+        self.sync_space_ui(cx);
+        self.ui.redraw(cx);
+    }
+
+    fn handle_space_hits(&mut self, cx: &mut Cx, event: &Event) {
+        if self.tapped(cx, event, ids!(space_back_btn)) {
+            self.close_overlay(cx);
+        } else if self.tapped(cx, event, ids!(space_follow_btn)) {
+            if let Some(acc) = self.state.space.account.as_mut() {
+                acc.is_followed = !acc.is_followed;
+                let msg = if acc.is_followed {
+                    "已关注 UP 主"
+                } else {
+                    "已取消关注"
+                };
+                self.sync_space_ui(cx);
+                self.show_toast(cx, msg);
+            }
+        } else if self.tapped(cx, event, ids!(space_dm_btn)) {
+            self.open_messages(cx);
+        } else if self.tapped(cx, event, ids!(space_live_badge)) {
+            if let Some(room_id) = self
+                .state
+                .space
+                .account
+                .as_ref()
+                .map(|a| a.live_room_id)
+                .filter(|&id| id > 0)
+            {
+                self.open_live_room(cx, room_id);
+            }
+        } else if self.tapped(cx, event, ids!(space_tab_archives)) {
+            self.state.space.tab = SpaceTab::Archives;
+            self.sync_space_ui(cx);
+            self.ui.redraw(cx);
+        } else if self.tapped(cx, event, ids!(space_tab_dynamics)) {
+            self.state.space.tab = SpaceTab::Dynamics;
+            self.sync_space_ui(cx);
+            self.ui.redraw(cx);
+        } else if self.tapped(cx, event, ids!(space_tab_seasons)) {
+            self.state.space.tab = SpaceTab::Seasons;
+            self.sync_space_ui(cx);
+            self.ui.redraw(cx);
+        } else if self.tapped(cx, event, ids!(space_sort_pubdate)) {
+            self.state.space.sort = SpaceSort::Pubdate;
+            self.request_space_archives(cx);
+        } else if self.tapped(cx, event, ids!(space_sort_click)) {
+            self.state.space.sort = SpaceSort::Click;
+            self.request_space_archives(cx);
+        } else if self.tapped(cx, event, ids!(space_sort_stow)) {
+            self.state.space.sort = SpaceSort::Stow;
+            self.request_space_archives(cx);
+        } else if self.tapped(cx, event, ids!(space_search_btn)) {
+            self.state.space.keyword = self.ui.text_input(cx, ids!(space_search_input)).text();
+            self.request_space_archives(cx);
+        } else {
+            let arc_ids = [
+                ids!(space_arc_0),
+                ids!(space_arc_1),
+                ids!(space_arc_2),
+                ids!(space_arc_3),
+            ];
+            let items: Vec<_> = self
+                .state
+                .space
+                .filtered_archives()
+                .into_iter()
+                .take(4)
+                .cloned()
+                .collect();
+            for (i, id) in arc_ids.into_iter().enumerate() {
+                if self.tapped(cx, event, id) {
+                    if let Some(arc) = items.get(i) {
+                        let mut card = fallback_preview_card();
+                        card.id = arc.bvid.clone();
+                        card.bvid = arc.bvid.clone();
+                        card.title = arc.title.clone();
+                        card.up_name = arc.author.clone();
+                        card.cover_url = seed_video_key(i % SEED_VIDEO_COUNT);
+                        self.open_player(cx, card);
+                    }
+                    return;
+                }
+            }
+        }
+    }
+
+    fn sync_space_ui(&mut self, cx: &mut Cx) {
+        if let Some(acc) = &self.state.space.account {
+            let initial = acc
+                .name
+                .chars()
+                .next()
+                .map(|c| c.to_string())
+                .unwrap_or_else(|| "U".to_string());
+            self.ui
+                .label(cx, ids!(space_avatar_initial))
+                .set_text(cx, &initial);
+            self.ui
+                .label(cx, ids!(space_name_label))
+                .set_text(cx, &strip_middle_dots(&acc.name));
+            self.ui
+                .label(cx, ids!(space_meta_label))
+                .set_text(cx, &format!("LV{}  UID {}", acc.level, acc.mid));
+            self.ui
+                .label(cx, ids!(space_official_label))
+                .set_text(cx, &strip_middle_dots(&acc.official_title));
+            self.ui
+                .view(cx, ids!(space_official_label))
+                .set_visible(cx, !acc.official_title.is_empty());
+            self.ui
+                .label(cx, ids!(space_sign_label))
+                .set_text(cx, &strip_middle_dots(&acc.sign));
+            self.ui
+                .view(cx, ids!(space_live_badge))
+                .set_visible(cx, acc.live_status == 1);
+            self.ui
+                .label(cx, ids!(space_follow_label))
+                .set_text(cx, if acc.is_followed { "已关注" } else { "+ 关注" });
+        }
+        if let Some(stat) = self.state.space.stat {
+            self.ui
+                .label(cx, ids!(space_follower_val))
+                .set_text(cx, &format_count_cn(stat.follower));
+            self.ui
+                .label(cx, ids!(space_following_val))
+                .set_text(cx, &format_count_cn(stat.following));
+        }
+        self.ui
+            .label(cx, ids!(space_archive_val))
+            .set_text(cx, &self.state.space.archive_total.to_string());
+
+        let tab = self.state.space.tab;
+        for (t, on_id, off_id, bar_id, panel_id) in [
+            (
+                SpaceTab::Archives,
+                ids!(space_tab_archives_on),
+                ids!(space_tab_archives_off),
+                ids!(space_tab_archives_bar),
+                ids!(space_archives_panel),
+            ),
+            (
+                SpaceTab::Dynamics,
+                ids!(space_tab_dynamics_on),
+                ids!(space_tab_dynamics_off),
+                ids!(space_tab_dynamics_bar),
+                ids!(space_dynamics_panel),
+            ),
+            (
+                SpaceTab::Seasons,
+                ids!(space_tab_seasons_on),
+                ids!(space_tab_seasons_off),
+                ids!(space_tab_seasons_bar),
+                ids!(space_seasons_panel),
+            ),
+        ] {
+            let active = tab == t;
+            self.ui.view(cx, on_id).set_visible(cx, active);
+            self.ui.view(cx, off_id).set_visible(cx, !active);
+            self.ui.view(cx, bar_id).set_visible(cx, active);
+            self.ui.view(cx, panel_id).set_visible(cx, active);
+        }
+
+        let sort = self.state.space.sort;
+        for (s, lbl_id) in [
+            (SpaceSort::Pubdate, ids!(space_sort_pubdate_label)),
+            (SpaceSort::Click, ids!(space_sort_click_label)),
+            (SpaceSort::Stow, ids!(space_sort_stow_label)),
+        ] {
+            let color = if sort == s {
+                palette::CYAN
+            } else {
+                palette::TEXT_SUBTLE
+            };
+            let mut lbl = self.ui.label(cx, lbl_id);
+            script_apply_eval!(cx, lbl, { draw_text +: { color: #(color) } });
+        }
+
+        if let Some(err) = &self.state.space.error {
+            self.ui
+                .label(cx, ids!(space_status_label))
+                .set_text(cx, &format!("离线回退展示  {err}"));
+            self.ui
+                .view(cx, ids!(space_status_label))
+                .set_visible(cx, true);
+        } else {
+            self.ui
+                .view(cx, ids!(space_status_label))
+                .set_visible(cx, false);
+        }
+
+        let arc_rows = [
+            (
+                ids!(space_arc_0),
+                ids!(space_arc_0_dur),
+                ids!(space_arc_0_title),
+                ids!(space_arc_0_meta),
+            ),
+            (
+                ids!(space_arc_1),
+                ids!(space_arc_1_dur),
+                ids!(space_arc_1_title),
+                ids!(space_arc_1_meta),
+            ),
+            (
+                ids!(space_arc_2),
+                ids!(space_arc_2_dur),
+                ids!(space_arc_2_title),
+                ids!(space_arc_2_meta),
+            ),
+            (
+                ids!(space_arc_3),
+                ids!(space_arc_3_dur),
+                ids!(space_arc_3_title),
+                ids!(space_arc_3_meta),
+            ),
+        ];
+        let filtered = self.state.space.filtered_archives();
+        for (i, r) in arc_rows.into_iter().enumerate() {
+            if let Some(arc) = filtered.get(i) {
+                self.ui.view(cx, r.0).set_visible(cx, true);
+                self.ui.label(cx, r.1).set_text(cx, &arc.length);
+                self.ui
+                    .label(cx, r.2)
+                    .set_text(cx, &strip_middle_dots(&arc.title));
+                let meta = format!(
+                    "{} 播放  {} 评论",
+                    format_count_cn(arc.play),
+                    format_count_cn(arc.comment)
+                );
+                self.ui.label(cx, r.3).set_text(cx, &meta);
+            } else {
+                self.ui.view(cx, r.0).set_visible(cx, false);
+            }
+        }
+
+        let dyn_rows = [
+            (
+                ids!(space_dyn_0),
+                ids!(space_dyn_0_meta),
+                ids!(space_dyn_0_text),
+            ),
+            (
+                ids!(space_dyn_1),
+                ids!(space_dyn_1_meta),
+                ids!(space_dyn_1_text),
+            ),
+            (
+                ids!(space_dyn_2),
+                ids!(space_dyn_2_meta),
+                ids!(space_dyn_2_text),
+            ),
+        ];
+        for (i, r) in dyn_rows.into_iter().enumerate() {
+            if let Some(item) = self.state.space.dynamics.get(i) {
+                self.ui.view(cx, r.0).set_visible(cx, true);
+                self.ui
+                    .label(cx, r.1)
+                    .set_text(cx, &format!("{}  {}", item.author_name, item.pub_text));
+                self.ui
+                    .label(cx, r.2)
+                    .set_text(cx, &strip_middle_dots(&item.text));
+            } else {
+                self.ui.view(cx, r.0).set_visible(cx, false);
+            }
+        }
+
+        let sea_rows = [
+            (
+                ids!(space_sea_0),
+                ids!(space_sea_0_cnt),
+                ids!(space_sea_0_name),
+                ids!(space_sea_0_desc),
+            ),
+            (
+                ids!(space_sea_1),
+                ids!(space_sea_1_cnt),
+                ids!(space_sea_1_name),
+                ids!(space_sea_1_desc),
+            ),
+            (
+                ids!(space_sea_2),
+                ids!(space_sea_2_cnt),
+                ids!(space_sea_2_name),
+                ids!(space_sea_2_desc),
+            ),
+        ];
+        for (i, r) in sea_rows.into_iter().enumerate() {
+            if let Some(item) = self.state.space.seasons.get(i) {
+                self.ui.view(cx, r.0).set_visible(cx, true);
+                self.ui
+                    .label(cx, r.1)
+                    .set_text(cx, &format!("{} 集", item.total));
+                self.ui
+                    .label(cx, r.2)
+                    .set_text(cx, &strip_middle_dots(&item.name));
+                self.ui
+                    .label(cx, r.3)
+                    .set_text(cx, &strip_middle_dots(&item.desc));
+            } else {
+                self.ui.view(cx, r.0).set_visible(cx, false);
+            }
         }
     }
 }

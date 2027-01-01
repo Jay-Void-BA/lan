@@ -8,6 +8,7 @@ pub mod message;
 pub mod player;
 pub mod search;
 pub mod social;
+pub mod space;
 
 pub use danmaku::{
     decode_danmaku_payload, inflate_raw_deflate, parse_danmaku_xml, to_zig_danmaku_inputs,
@@ -43,4 +44,8 @@ pub use social::{
     CoinResult, CommentPostRequest, DanmakuPostRequest, DraftContext, FavFolderSummary,
     GuestDraftPool, PostedComment, RelationAction, ReportRequest, ReportTarget, SavedGuestDraft,
     SocialClient, TripleResult,
+};
+pub use space::{
+    SpaceAccountInfo, SpaceArchiveItem, SpaceArchivePage, SpaceClient, SpaceDynamicItem,
+    SpaceDynamicPage, SpaceRelationStat, SpaceSeasonSeriesItem, SpaceSort,
 };

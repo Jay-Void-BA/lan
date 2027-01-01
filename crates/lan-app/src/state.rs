@@ -19,6 +19,10 @@ use bili_core::api::message::{
 use bili_core::api::player::{CommentItem, CommentSortMode, VideoDetail};
 use bili_core::api::search::HotSearchWord;
 use bili_core::api::social::FavFolderSummary;
+use bili_core::api::space::{
+    SpaceAccountInfo, SpaceArchiveItem, SpaceDynamicItem, SpaceRelationStat,
+    SpaceSeasonSeriesItem, SpaceSort,
+};
 use bili_core::auth::QrCodeChallenge;
 use bili_core::media::{OfflineEntry, OfflineStorageSummary, OfflineTaskState};
 use bili_core::settings::{LanSettings, SettingsCategory};
@@ -91,6 +95,7 @@ pub enum OverlayPage {
     DmThread,
     LiveRoom,
     Plugins,
+    Space,
 }
 
 /// Swift-page settings sub-navigation: everyday root vs. a category detail vs. the 开发者 page.
@@ -439,6 +444,7 @@ pub enum PreviewPage {
     Developer,
     Plugins,
     PlayerCoin,
+    Space,
 }
 
 #[derive(Clone, Debug)]
@@ -475,6 +481,7 @@ impl PreviewConfig {
             Some("developer") => PreviewPage::Developer,
             Some("plugins") => PreviewPage::Plugins,
             Some("player_coin") => PreviewPage::PlayerCoin,
+            Some("space") => PreviewPage::Space,
             _ => PreviewPage::Discover,
         };
         let channel = match std::env::var("LAN_PREVIEW_CHANNEL").ok().as_deref() {
@@ -851,6 +858,227 @@ pub struct LiveState {
     pub popularity: u64,
     pub chat_draft: String,
     pub listening: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SpaceTab {
+    #[default]
+    Archives,
+    Dynamics,
+    Seasons,
+}
+
+/// UP 主个人主页 (`space`) overlay state (Slices 7A/7C).
+#[derive(Clone, Debug, Default)]
+pub struct SpaceState {
+    pub mid: u64,
+    pub name_hint: String,
+    pub tab: SpaceTab,
+    pub sort: SpaceSort,
+    pub keyword: String,
+    pub loading: bool,
+    pub error: Option<String>,
+    pub account: Option<SpaceAccountInfo>,
+    pub stat: Option<SpaceRelationStat>,
+    pub archives: Vec<SpaceArchiveItem>,
+    pub archive_total: u64,
+    pub dynamics: Vec<SpaceDynamicItem>,
+    pub dynamic_offset: Option<String>,
+    pub dynamic_has_more: bool,
+    pub seasons: Vec<SpaceSeasonSeriesItem>,
+}
+
+impl SpaceState {
+    pub fn seed_for(&mut self, mid: u64, name: &str) {
+        let display_name = if name.trim().is_empty() {
+            "岚客户端实验室".to_string()
+        } else {
+            strip_middle_dots(name)
+        };
+        let resolved_mid = if mid == 0 { 1024_8096 } else { mid };
+        self.mid = resolved_mid;
+        self.name_hint = display_name.clone();
+        self.tab = SpaceTab::Archives;
+        self.sort = SpaceSort::Pubdate;
+        self.keyword.clear();
+        self.loading = false;
+        self.error = None;
+        self.account = Some(SpaceAccountInfo {
+            mid: resolved_mid,
+            name: display_name.clone(),
+            face: String::new(),
+            sign: "极简纯黑 OLED 客户端体验研究，关注交互动效、硬件解码与跨平台工程实践。".to_string(),
+            level: 6,
+            sex: "保密".to_string(),
+            official_title: "认证开发者  客户端工程专栏作者".to_string(),
+            fans_badge: "岚友".to_string(),
+            live_room_id: 22_014_888,
+            live_title: "深夜编码与 Metro 动效调校".to_string(),
+            live_status: 1,
+            is_followed: true,
+        });
+        self.stat = Some(SpaceRelationStat {
+            mid: resolved_mid,
+            following: 128,
+            follower: 48_620,
+            whisper: 0,
+            black: 0,
+        });
+        self.archives = vec![
+            SpaceArchiveItem {
+                bvid: "BV1LanSpace01".to_string(),
+                aid: 10001,
+                title: "纯黑 OLED 上的 Metro 3D 翻页动效实现解析".to_string(),
+                pic: String::new(),
+                author: display_name.clone(),
+                mid: resolved_mid,
+                length: "14:28".to_string(),
+                play: 128_400,
+                comment: 942,
+                created: 1_767_220_000,
+                description: "从透视投影符号到 120Hz 手势打断全流程拆解。".to_string(),
+                is_union_video: false,
+                is_charge_video: false,
+            },
+            SpaceArchiveItem {
+                bvid: "BV1LanSpace02".to_string(),
+                aid: 10002,
+                title: "Zig 与 Rust 零拷贝协作: 百万级弹幕碰撞排版".to_string(),
+                pic: String::new(),
+                author: display_name.clone(),
+                mid: resolved_mid,
+                length: "18:05".to_string(),
+                play: 96_210,
+                comment: 615,
+                created: 1_766_800_000,
+                description: "固定大小环形缓冲与 WebMask R8 蒙版解析实践。".to_string(),
+                is_union_video: false,
+                is_charge_video: false,
+            },
+            SpaceArchiveItem {
+                bvid: "BV1LanSpace03".to_string(),
+                aid: 10003,
+                title: "移动端单手拇指热区设计与底部搜索栏取舍".to_string(),
+                pic: String::new(),
+                author: display_name.clone(),
+                mid: resolved_mid,
+                length: "09:42".to_string(),
+                play: 64_500,
+                comment: 388,
+                created: 1_766_200_000,
+                description: "为什么把设置放进我的页并让小窗贴底无缝衔接。".to_string(),
+                is_union_video: false,
+                is_charge_video: false,
+            },
+            SpaceArchiveItem {
+                bvid: "BV1LanSpace04".to_string(),
+                aid: 10004,
+                title: "BPX 插件沙箱如何做到零 JIT 跨平台安全运行".to_string(),
+                pic: String::new(),
+                author: display_name.clone(),
+                mid: resolved_mid,
+                length: "21:16".to_string(),
+                play: 52_340,
+                comment: 412,
+                created: 1_765_500_000,
+                description: "纯 Rust 解释执行与细粒度权限审计演示。".to_string(),
+                is_union_video: false,
+                is_charge_video: false,
+            },
+        ];
+        self.archive_total = 42;
+        self.dynamics = vec![
+            SpaceDynamicItem {
+                id_str: "dyn_space_1".to_string(),
+                item_type: "DYNAMIC_TYPE_AV".to_string(),
+                author_name: display_name.clone(),
+                author_mid: resolved_mid,
+                author_face: String::new(),
+                pub_text: "2 小时前".to_string(),
+                pub_ts: 1_767_220_000,
+                text: "Slice 7 新增 UP 主个人主页，支持投稿排序、空间内搜索、动态时间线与合集浏览。".to_string(),
+                bvid: "BV1LanSpace01".to_string(),
+                archive_title: "纯黑 OLED 上的 Metro 3D 翻页动效实现解析".to_string(),
+                archive_cover: String::new(),
+            },
+            SpaceDynamicItem {
+                id_str: "dyn_space_2".to_string(),
+                item_type: "DYNAMIC_TYPE_WORD".to_string(),
+                author_name: display_name.clone(),
+                author_mid: resolved_mid,
+                author_face: String::new(),
+                pub_text: "昨天".to_string(),
+                pub_ts: 1_767_100_000,
+                text: "迷你视频小窗右上角已换回清晰的 × 关闭符号，开发者子页标题也已同步校正。".to_string(),
+                bvid: String::new(),
+                archive_title: String::new(),
+                archive_cover: String::new(),
+            },
+            SpaceDynamicItem {
+                id_str: "dyn_space_3".to_string(),
+                item_type: "DYNAMIC_TYPE_AV".to_string(),
+                author_name: display_name.clone(),
+                author_mid: resolved_mid,
+                author_face: String::new(),
+                pub_text: "3 天前".to_string(),
+                pub_ts: 1_766_900_000,
+                text: "Android ARM64 实包已压缩至 17 MiB，仅链接系统 NDK 库，零第三方 so。".to_string(),
+                bvid: "BV1LanSpace02".to_string(),
+                archive_title: "Zig 与 Rust 零拷贝协作: 百万级弹幕碰撞排版".to_string(),
+                archive_cover: String::new(),
+            },
+        ];
+        self.dynamic_offset = None;
+        self.dynamic_has_more = false;
+        self.seasons = vec![
+            SpaceSeasonSeriesItem {
+                id: 901,
+                name: "岚客户端架构重构日志".to_string(),
+                cover: String::new(),
+                total: 12,
+                is_season: true,
+                desc: "记录从垂直分片 1 到 10 的完整工程演进。".to_string(),
+                recent_bvids: vec!["BV1LanSpace01".to_string()],
+            },
+            SpaceSeasonSeriesItem {
+                id: 902,
+                name: "Makepad 2.0 移动端实战".to_string(),
+                cover: String::new(),
+                total: 8,
+                is_season: true,
+                desc: "排版裁切、安全区重算与着色器性能调优。".to_string(),
+                recent_bvids: vec!["BV1LanSpace03".to_string()],
+            },
+            SpaceSeasonSeriesItem {
+                id: 903,
+                name: "Zig 原生核心系列".to_string(),
+                cover: String::new(),
+                total: 6,
+                is_season: false,
+                desc: "Brotli 解压、弹幕排版与低开销 FFI 边界。".to_string(),
+                recent_bvids: vec!["BV1LanSpace02".to_string()],
+            },
+        ];
+    }
+
+    pub fn filtered_archives(&self) -> Vec<&SpaceArchiveItem> {
+        let kw = self.keyword.trim().to_lowercase();
+        let mut items: Vec<&SpaceArchiveItem> = self
+            .archives
+            .iter()
+            .filter(|a| {
+                kw.is_empty()
+                    || a.title.to_lowercase().contains(&kw)
+                    || a.description.to_lowercase().contains(&kw)
+            })
+            .collect();
+        match self.sort {
+            SpaceSort::Pubdate => items.sort_by_key(|a| std::cmp::Reverse(a.created)),
+            SpaceSort::Click => items.sort_by_key(|a| std::cmp::Reverse(a.play)),
+            SpaceSort::Stow => items.sort_by_key(|a| std::cmp::Reverse(a.comment)),
+        }
+        items
+    }
 }
 
 impl LiveState {
@@ -1317,6 +1545,7 @@ pub struct AppState {
     pub messages: MessagesState,
     pub live: LiveState,
     pub plugins: PluginCenterState,
+    pub space: SpaceState,
     pub library: LibraryState,
     pub soft_suspend: SoftSuspendUi,
     pub preview_page: PreviewPage,
@@ -1370,6 +1599,7 @@ impl Default for AppState {
             messages: MessagesState::default(),
             live: LiveState::default(),
             plugins: PluginCenterState::default(),
+            space: SpaceState::default(),
             library: {
                 let history = fallback_history();
                 let bangumi = fallback_bangumi();
