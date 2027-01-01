@@ -12,30 +12,31 @@ use crate::api::discover::DiscoverChannel;
 use crate::api::dynamic::DynamicFeedFilter;
 use crate::error::BiliError;
 
-/// Eight canonical settings categories matching the WP and BiliPai architecture.
+/// Eight canonical settings categories. Everyday user categories come first;
+/// the always-visible 「开发者」 engineering category is pinned last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SettingsCategory {
     AppearanceMotion,
-    PlaybackNativeBridge,
-    DanmakuMask,
-    HomeDynamic,
-    NavigationGestures,
+    PlaybackHabits,
+    DanmakuDisplay,
+    DownloadCache,
     AccountPrivacy,
-    OfflineCache,
-    AboutDiagnostics,
+    PluginCenter,
+    AboutHelp,
+    Developer,
 }
 
 impl SettingsCategory {
-    /// Ordered list of all 8 settings categories.
+    /// Ordered list of all 8 settings categories (Developer is always last).
     pub const ALL: [SettingsCategory; 8] = [
         Self::AppearanceMotion,
-        Self::PlaybackNativeBridge,
-        Self::DanmakuMask,
-        Self::HomeDynamic,
-        Self::NavigationGestures,
+        Self::PlaybackHabits,
+        Self::DanmakuDisplay,
+        Self::DownloadCache,
         Self::AccountPrivacy,
-        Self::OfflineCache,
-        Self::AboutDiagnostics,
+        Self::PluginCenter,
+        Self::AboutHelp,
+        Self::Developer,
     ];
 }
 
@@ -51,42 +52,42 @@ const CATEGORY_DESCRIPTORS: [SettingsCategoryMeta; 8] = [
     SettingsCategoryMeta {
         category: SettingsCategory::AppearanceMotion,
         title: "外观与动效",
-        subtitle: "3D 翻转入场、错峰动效、减弱动态与字号缩放",
+        subtitle: "界面过渡、动效节奏、减弱动态与字号大小",
     },
     SettingsCategoryMeta {
-        category: SettingsCategory::PlaybackNativeBridge,
-        title: "播放与原生解码",
-        subtitle: "零拷贝解码桥接、编码优先级、倍速记忆与蓝牙断连软挂起",
+        category: SettingsCategory::PlaybackHabits,
+        title: "播放习惯",
+        subtitle: "记住播放速度、长按倍速、最小化到小窗与小窗预览",
     },
     SettingsCategoryMeta {
-        category: SettingsCategory::DanmakuMask,
-        title: "弹幕与防挡蒙版",
-        subtitle: "Zig 弹幕引擎、人物防挡蒙版、透明度与屏蔽规则",
+        category: SettingsCategory::DanmakuDisplay,
+        title: "弹幕显示",
+        subtitle: "弹幕开关、透明度、显示区域与防挡设置",
     },
     SettingsCategoryMeta {
-        category: SettingsCategory::HomeDynamic,
-        title: "首页与动态",
-        subtitle: "发现页搜索栏自动隐藏、默认频道与动态筛选",
-    },
-    SettingsCategoryMeta {
-        category: SettingsCategory::NavigationGestures,
-        title: "导航与手势",
-        subtitle: "边缘返回防误触区、亮度音量手势、进度拖拽与双击控制",
+        category: SettingsCategory::DownloadCache,
+        title: "下载与缓存",
+        subtitle: "仅在无线网络下载、并发任务数与本地缓存空间",
     },
     SettingsCategoryMeta {
         category: SettingsCategory::AccountPrivacy,
         title: "账号与隐私",
-        subtitle: "游客草稿防丢失保护、多账号推荐隔离与会话安全",
+        subtitle: "游客草稿保护与多账号推荐隔离",
     },
     SettingsCategoryMeta {
-        category: SettingsCategory::OfflineCache,
-        title: "离线缓存",
-        subtitle: "仅限无线网络下载、并发任务数与本地缓存配额",
+        category: SettingsCategory::PluginCenter,
+        title: "插件中心",
+        subtitle: "安装、启用与管理扩展插件",
     },
     SettingsCategoryMeta {
-        category: SettingsCategory::AboutDiagnostics,
-        title: "关于与诊断",
-        subtitle: "版本信息、内核状态、网络代理与日志诊断",
+        category: SettingsCategory::AboutHelp,
+        title: "帮助与关于",
+        subtitle: "版本信息、使用帮助与问题反馈",
+    },
+    SettingsCategoryMeta {
+        category: SettingsCategory::Developer,
+        title: "开发者",
+        subtitle: "原生桥接模式、编码优先级、音画同步偏移、蓝牙断连软挂起、内核诊断与多账号用途路由诊断",
     },
 ];
 
@@ -129,6 +130,8 @@ pub struct LanSettings {
     pub av_sync_offset_ms: i32,
     pub background_audio_enabled: bool,
     pub preferred_quality_qn: u32,
+    pub close_video_minimizes_to_bar: bool,
+    pub mini_bar_live_video_preview: bool,
 
     // 3. Danmaku & Mask
     pub danmaku_enabled: bool,
@@ -182,6 +185,8 @@ impl Default for LanSettings {
             av_sync_offset_ms: 0,
             background_audio_enabled: true,
             preferred_quality_qn: 80,
+            close_video_minimizes_to_bar: true,
+            mini_bar_live_video_preview: true,
 
             // Danmaku & Mask
             danmaku_enabled: true,

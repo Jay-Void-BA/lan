@@ -4,6 +4,7 @@ members = [
     "crates/lan-zig-ffi",
     "crates/bili-core",
     "crates/lan-app",
+    "crates/lan-plugin-host",
 ]
 
 [workspace.package]

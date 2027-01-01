@@ -1446,6 +1446,8 @@ fn settings_store_defaults_partial_json_roundtrip_and_zero_middle_dots() {
     assert!(defaults.turnstile_3d);
     assert!(defaults.bt_disconnect_soft_suspend);
     assert!(defaults.guest_draft_preserve_12a);
+    assert!(defaults.close_video_minimizes_to_bar);
+    assert!(defaults.mini_bar_live_video_preview);
     assert_eq!(defaults.font_scale_pct, 100);
     assert_eq!(defaults.max_concurrent_downloads, 2);
 
@@ -1501,4 +1503,7 @@ fn settings_store_defaults_partial_json_roundtrip_and_zero_middle_dots() {
         assert!(!meta.title.contains('\u{00B7}'));
         assert!(!meta.subtitle.contains('\u{00B7}'));
     }
+    // The 「开发者」 engineering category is always pinned last.
+    assert_eq!(descriptors[7].category, SettingsCategory::Developer);
+    assert_eq!(SettingsCategory::ALL[7], SettingsCategory::Developer);
 }
