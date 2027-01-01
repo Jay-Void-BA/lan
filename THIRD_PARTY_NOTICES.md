@@ -6,6 +6,7 @@ This project (岚 / Lan) incorporates design references, protocol knowledge, or 
 
 - **Project**: `jay3-yy/BiliPai`
 - **Source**: https://github.com/jay3-yy/BiliPai
+- **Pinned Commit**: `0343aa5041362953f77d499b42593b95996095f8` (reference for login flows and BPX protocol)
 - **License**: GNU General Public License v3.0 (GPL-3.0)
 
 ## Makepad
